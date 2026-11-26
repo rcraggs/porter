@@ -1,0 +1,75 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+
+# IDE/editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Audio library - never commit recordings
+data/inbox/*
+data/audio/*
+data/processing/*
+
+# Keep empty data directories in Git
+!data/inbox/.gitkeep
+!data/audio/.gitkeep
+!data/processing/.gitkeep
+
+# Generated analysis/reconciliation data
+*.analysis.json
+*.inventory.txt
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Database dumps/backups/runtime databases
+*.sql
+*.dump
+*.backup
+*.db
+*.sqlite
+*.sqlite3
