@@ -1,0 +1,79 @@
+"""Application configuration loading."""
+
+from pathlib import Path
+import tomllib
+
+
+DEFAULT_CONFIG_PATH = (
+    Path(__file__).resolve().parent.parent / "config.toml"
+)
+
+
+def load_config(
+    path: str | Path = DEFAULT_CONFIG_PATH,
+) -> dict:
+    """Load and validate application configuration."""
+
+    config_path = Path(path).expanduser().resolve()
+
+    if not config_path.exists():
+        raise FileNotFoundError(
+            f"Configuration file does not exist: {config_path}"
+        )
+
+    if not config_path.is_file():
+        raise ValueError(
+            f"Configuration path is not a file: {config_path}"
+        )
+
+    with config_path.open("rb") as file:
+        config = tomllib.load(file)
+
+    _validate_config(config)
+
+    return config
+
+
+def _validate_config(config: dict) -> None:
+    """Validate required configuration values."""
+
+    ollama = config.get("ollama")
+
+    if not isinstance(ollama, dict):
+        raise ValueError(
+            "Missing [ollama] configuration section"
+        )
+
+    if not ollama.get("url"):
+        raise ValueError(
+            "Missing ollama.url configuration value"
+        )
+
+    if not ollama.get("model"):
+        raise ValueError(
+            "Missing ollama.model configuration value"
+        )
+
+    reconciliation = config.get("reconciliation")
+
+    if not isinstance(reconciliation, dict):
+        raise ValueError(
+            "Missing [reconciliation] configuration section"
+        )
+
+    temperature = reconciliation.get("temperature")
+
+    if temperature is None:
+        raise ValueError(
+            "Missing reconciliation.temperature configuration value"
+        )
+
+    if not isinstance(temperature, (int, float)):
+        raise ValueError(
+            "reconciliation.temperature must be a number"
+        )
+
+    if not 0 <= temperature <= 2:
+        raise ValueError(
+            "reconciliation.temperature must be between 0 and 2"
+        )
