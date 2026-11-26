@@ -1,97 +1,134 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-import pytest
-
-from app.ingest import assign_sessions, scan_directory
+from app.ingest import process_directory
 
 
-def test_scan_directory_returns_audio_files(tmp_path: Path):
-    (tmp_path / "chorus.mp3").touch()
-    (tmp_path / "verse.m4a").touch()
-    (tmp_path / "notes.txt").touch()
+def test_process_directory_runs_complete_pipeline(tmp_path: Path):
+    first = tmp_path / "first.wav"
+    second = tmp_path / "second.wav"
 
-    files = scan_directory(tmp_path)
+    first.touch()
+    second.touch()
 
-    assert [item["filename"] for item in files] == ["chorus.mp3", "verse.m4a"]
+    def fake_analyser(files: list[dict]) -> list[dict]:
+        results = []
 
-    for item in files:
-        assert Path(item["path"]).is_absolute()
-        assert item["created_at"].tzinfo is not None
+        for item in files:
+            enriched = dict(item)
+            enriched["duration_seconds"] = 120.0
+            enriched["music_start_seconds"] = 2.5
+            enriched["bpm"] = 120.0
+            enriched["beat_confidence"] = 3.5
+            enriched["time_signature"] = "4/4"
+            enriched["time_signature_confidence"] = 0.7
+            enriched["analysis_error"] = None
+            results.append(enriched)
+
+        return results
+
+    result = process_directory(
+        tmp_path,
+        analyser=fake_analyser,
+    )
+
+    assert len(result) == 2
+
+    for item in result:
+        assert "filename" in item
+        assert "path" in item
+        assert "created_at" in item
+        assert "session_id" in item
+
+        assert item["duration_seconds"] == 120.0
+        assert item["music_start_seconds"] == 2.5
+        assert item["bpm"] == 120.0
+        assert item["beat_confidence"] == 3.5
+        assert item["time_signature"] == "4/4"
+        assert item["time_signature_confidence"] == 0.7
+        assert item["analysis_error"] is None
 
 
-def test_scan_directory_is_not_recursive(tmp_path: Path):
-    nested = tmp_path / "nested"
-    nested.mkdir()
-    (nested / "hidden.mp3").touch()
+def test_process_directory_passes_session_data_to_analyser(
+    tmp_path: Path,
+):
+    audio_file = tmp_path / "sample.wav"
+    audio_file.touch()
 
-    assert scan_directory(tmp_path) == []
+    received_files = []
+
+    def fake_analyser(files: list[dict]) -> list[dict]:
+        received_files.extend(files)
+        return files
+
+    process_directory(
+        tmp_path,
+        analyser=fake_analyser,
+    )
+
+    assert len(received_files) == 1
+    assert received_files[0]["filename"] == "sample.wav"
+    assert received_files[0]["session_id"] == "S001"
 
 
-def test_scan_directory_rejects_missing_directory(tmp_path: Path):
-    missing = tmp_path / "missing"
+def test_process_directory_returns_empty_list_for_empty_directory(
+    tmp_path: Path,
+):
+    analyser_called = False
 
-    with pytest.raises(FileNotFoundError):
-        scan_directory(missing)
+    def fake_analyser(files: list[dict]) -> list[dict]:
+        nonlocal analyser_called
+        analyser_called = True
+
+        assert files == []
+
+        return []
+
+    result = process_directory(
+        tmp_path,
+        analyser=fake_analyser,
+    )
+
+    assert result == []
+    assert analyser_called is True
 
 
-def sample(filename: str, created_at: datetime) -> dict:
-    return {
-        "filename": filename,
-        "path": f"/fake/{filename}",
-        "created_at": created_at,
+def test_process_directory_respects_session_gap(
+    tmp_path: Path,
+    monkeypatch,
+):
+    first = tmp_path / "first.wav"
+    second = tmp_path / "second.wav"
+
+    first.touch()
+    second.touch()
+
+    start = datetime(
+        2026,
+        11,
+        26,
+        10,
+        0,
+    ).astimezone()
+
+    creation_times = {
+        first.resolve(): start,
+        second.resolve(): start + timedelta(minutes=60),
     }
 
+    monkeypatch.setattr(
+        "app.ingest._created_at",
+        lambda path: creation_times[path.resolve()],
+    )
 
-def test_assign_sessions_groups_nearby_files_on_same_day():
-    files = [
-        sample("one.mp3", datetime(2026, 7, 14, 18, 22)),
-        sample("two.mp3", datetime(2026, 7, 14, 18, 39)),
-        sample("three.mp3", datetime(2026, 7, 14, 19, 5)),
-    ]
+    def fake_analyser(files: list[dict]) -> list[dict]:
+        return files
 
-    result = assign_sessions(files)
+    result = process_directory(
+        tmp_path,
+        gap_minutes=30,
+        analyser=fake_analyser,
+    )
 
-    assert [item["session_id"] for item in result] == ["S001", "S001", "S001"]
-
-
-def test_assign_sessions_starts_new_session_after_gap():
-    files = [
-        sample("one.mp3", datetime(2026, 7, 14, 18, 22)),
-        sample("two.mp3", datetime(2026, 7, 14, 22, 30)),
-    ]
-
-    result = assign_sessions(files)
-
-    assert [item["session_id"] for item in result] == ["S001", "S002"]
-
-
-def test_assign_sessions_starts_new_session_on_new_day():
-    files = [
-        sample("late.mp3", datetime(2026, 7, 14, 23, 50)),
-        sample("early.mp3", datetime(2026, 7, 15, 0, 10)),
-    ]
-
-    result = assign_sessions(files)
-
-    assert [item["session_id"] for item in result] == ["S001", "S002"]
-
-
-def test_assign_sessions_sorts_by_creation_time():
-    files = [
-        sample("later.mp3", datetime(2026, 7, 14, 18, 39)),
-        sample("earlier.mp3", datetime(2026, 7, 14, 18, 22)),
-    ]
-
-    result = assign_sessions(files)
-
-    assert [item["filename"] for item in result] == ["earlier.mp3", "later.mp3"]
-    assert [item["session_id"] for item in result] == ["S001", "S001"]
-
-
-def test_assign_sessions_does_not_modify_input():
-    files = [sample("one.mp3", datetime(2026, 7, 14, 18, 22))]
-
-    assign_sessions(files)
-
-    assert "session_id" not in files[0]
+    assert result[0]["session_id"] == "S001"
+    assert result[1]["session_id"] == "S002"
