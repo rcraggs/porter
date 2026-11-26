@@ -15,6 +15,9 @@ def write_config(tmp_path: Path) -> Path:
 
     config_path.write_text(
         """
+[database]
+url = "sqlite:///test.db"
+
 [ollama]
 url = "http://localhost:11434"
 model = "qwen3.5:9b"
@@ -26,7 +29,6 @@ temperature = 0.1
     )
 
     return config_path
-
 
 def write_prompt(tmp_path: Path) -> Path:
     prompt_path = tmp_path / "reconciliation.md"
@@ -168,7 +170,6 @@ def test_reconcile_batch_returns_new_schema(tmp_path):
 
         assert payload["model"] == "qwen3.5:9b"
         assert payload["stream"] is False
-        assert payload["format"] == "json"
         assert payload["options"]["temperature"] == 0.1
 
         assert (

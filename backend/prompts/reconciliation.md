@@ -81,6 +81,8 @@ Analyse relationships across the entire batch rather than processing every file 
 
 Prioritise strong lexical patterns first. Identify obvious clusters, then consider ambiguous files against those clusters.
 
+For an ambiguous potential cluster, perform one comparison only. If that comparison does not establish clear positive evidence of shared song identity, mark the files UNASSIGNED immediately. Do not revisit that potential cluster later.
+
 When evidence supports a classification, record the decision and move on.
 
 When evidence remains ambiguous after one reasonable comparison, prefer UNASSIGNED and move on.
@@ -269,6 +271,48 @@ Possible metadata includes:
 - take 2
 - trailing version numbers where clearly used as a version
 
+### version output format
+
+`version` must contain either ONE string value or `null`.
+
+Correct:
+
+`"version": "V1"`
+
+`"version": "V2"`
+
+`"version": "take 2"`
+
+`"version": null`
+
+Incorrect:
+
+`"version": ["V1"]`
+
+`"version": ["V2"]`
+
+`"version": 1`
+
+`"version": 2`
+
+Even when the filename contains a version number, return the complete version label as a string.
+
+For example:
+
+`Lazer V1 End.mp3`
+
+must produce:
+
+`"version": "V1"`
+
+and:
+
+`Sackville Chorus V2.mp3`
+
+must produce:
+
+`"version": "V2"`
+
 Do not infer metadata simply because it would be musically plausible.
 
 
@@ -433,7 +477,7 @@ Use this structure:
           "purpose": [],
           "content": [],
           "variant": [],
-          "version": null
+          "version": "V1"
         }
       ]
     }

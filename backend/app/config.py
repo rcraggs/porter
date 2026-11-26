@@ -77,3 +77,15 @@ def _validate_config(config: dict) -> None:
         raise ValueError(
             "reconciliation.temperature must be between 0 and 2"
         )
+
+    database = config.get("database")
+
+    if not isinstance(database, dict):
+        raise ValueError(
+            "Missing [database] configuration section"
+        )
+
+    if not database.get("url"):
+        raise ValueError(
+            "Missing database.url configuration value"
+        )

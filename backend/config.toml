@@ -6,3 +6,6 @@ model = "qwen3.5:9b"
 
 [reconciliation]
 temperature = 0.1
+
+[database]
+url = "sqlite:///music_samples.db"

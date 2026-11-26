@@ -10,14 +10,16 @@ def write_config(tmp_path: Path, content: str) -> Path:
     config_path.write_text(content)
     return config_path
 
-
 def test_loads_valid_config(tmp_path):
     config_path = write_config(
         tmp_path,
         """
+[database]
+url = "sqlite:///test.db"
+
 [ollama]
 url = "http://localhost:11434"
-model = "qwen3:4b"
+model = "qwen3.5:9b"
 
 [reconciliation]
 temperature = 0.1
@@ -26,10 +28,10 @@ temperature = 0.1
 
     config = load_config(config_path)
 
+    assert config["database"]["url"] == "sqlite:///test.db"
     assert config["ollama"]["url"] == "http://localhost:11434"
-    assert config["ollama"]["model"] == "qwen3:4b"
+    assert config["ollama"]["model"] == "qwen3.5:9b"
     assert config["reconciliation"]["temperature"] == 0.1
-
 
 def test_missing_config_file():
     with pytest.raises(
