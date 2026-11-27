@@ -1,232 +1,368 @@
-"""Prepare audio metadata and reconcile filenames using Ollama."""
+"""Prepare and validate asynchronous reconciliation jobs."""
 
-from collections.abc import Callable
-import json
-from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
-
-from app.config import DEFAULT_CONFIG_PATH, load_config
 
 
-DEFAULT_PROMPT_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "prompts"
-    / "reconciliation.md"
-)
+PROTOCOL_VERSION = "1"
+
+VALID_SONG_STATUSES = {
+    "confirmed",
+    "provisional",
+}
+
+VALID_CONFIDENCE_VALUES = {
+    "high",
+    "medium",
+    "low",
+}
 
 
-def load_reconciliation_prompt(
-    path: str | Path = DEFAULT_PROMPT_PATH,
-) -> str:
-    """Load the reconciliation system prompt."""
+def build_reconciliation_payload(
+    samples: list[dict],
+    existing_songs: list[dict],
+) -> dict[str, Any]:
+    """Build the compact payload sent to the M5 worker.
 
-    prompt_path = Path(path).expanduser().resolve()
+    Each sample must contain:
 
-    if not prompt_path.exists():
-        raise FileNotFoundError(
-            f"Reconciliation prompt does not exist: {prompt_path}"
+        id
+        filename
+        session_id
+
+    Each existing song must contain:
+
+        id
+        title
+
+    Database sample IDs are used as file IDs so returned results can
+    be linked directly to persistent Sample records.
+    """
+
+    files_payload = []
+
+    for sample in samples:
+        sample_id = sample.get("id")
+        filename = sample.get("filename")
+        session_id = sample.get("session_id")
+
+        if (
+            not isinstance(sample_id, int)
+            or isinstance(sample_id, bool)
+        ):
+            raise ValueError(
+                "Each sample requires an integer id"
+            )
+
+        if (
+            not isinstance(filename, str)
+            or not filename.strip()
+        ):
+            raise ValueError(
+                "Each sample requires a filename"
+            )
+
+        if (
+            not isinstance(session_id, str)
+            or not session_id.strip()
+        ):
+            raise ValueError(
+                "Each sample requires a session_id"
+            )
+
+        files_payload.append(
+            {
+                "file_id": sample_id,
+                "session_id": session_id,
+                "filename": filename,
+            }
         )
 
-    if not prompt_path.is_file():
-        raise ValueError(
-            f"Reconciliation prompt path is not a file: {prompt_path}"
+    songs_payload = []
+
+    for song in existing_songs:
+        song_id = song.get("id")
+        title = song.get("title")
+
+        if (
+            not isinstance(song_id, int)
+            or isinstance(song_id, bool)
+        ):
+            raise ValueError(
+                "Each existing song requires an integer id"
+            )
+
+        if (
+            not isinstance(title, str)
+            or not title.strip()
+        ):
+            raise ValueError(
+                "Each existing song requires a title"
+            )
+
+        songs_payload.append(
+            {
+                "song_id": song_id,
+                "title": title,
+            }
         )
 
-    prompt = prompt_path.read_text(
-        encoding="utf-8"
-    ).strip()
-
-    if not prompt:
-        raise ValueError(
-            "Reconciliation prompt is empty"
-        )
-
-    return prompt
+    return {
+        "protocol_version": PROTOCOL_VERSION,
+        "files": files_payload,
+        "existing_songs": songs_payload,
+    }
 
 
 def format_batch_for_reconciliation(
     files: list[dict],
 ) -> str:
-    """Create compact input for LLM title reconciliation.
-
-    Each file is represented by:
-        file ID | session ID | filename
-    """
+    """Format job files for insertion into the M5 prompt."""
 
     lines = []
 
-    for number, item in enumerate(files, start=1):
+    for item in files:
         lines.append(
-            f"{number} | "
-            f"{item.get('session_id', '')} | "
-            f"{item.get('filename', '')}"
+            f"{item['file_id']} | "
+            f"{item['session_id']} | "
+            f"{item['filename']}"
         )
 
     return "\n".join(lines)
 
 
-def _post_json(
-    url: str,
-    payload: dict,
-) -> dict:
-    """POST JSON to an HTTP endpoint and return decoded JSON."""
-
-    request = Request(
-        url=url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-
-    try:
-        with urlopen(
-            request,
-            timeout=600,
-        ) as response:
-            response_body = response.read().decode(
-                "utf-8"
-            )
-
-    except HTTPError as exc:
-        error_body = exc.read().decode(
-            "utf-8",
-            errors="replace",
-        )
-
-        raise RuntimeError(
-            f"Ollama returned HTTP {exc.code}: {error_body}"
-        ) from exc
-
-    except URLError as exc:
-        raise RuntimeError(
-            f"Could not connect to Ollama: {exc.reason}"
-        ) from exc
-
-    except TimeoutError as exc:
-        raise RuntimeError(
-            "Ollama request timed out"
-        ) from exc
-
-    try:
-        return json.loads(
-            response_body
-        )
-
-    except json.JSONDecodeError as exc:
-        raise ValueError(
-            "Ollama returned an invalid HTTP JSON response"
-        ) from exc
-
-
-def _build_chat_url(
-    base_url: str,
+def format_existing_songs(
+    songs: list[dict],
 ) -> str:
-    """Return the Ollama chat endpoint."""
+    """Format existing songs for insertion into the M5 prompt."""
 
-    base_url = base_url.rstrip("/")
+    if not songs:
+        return "None supplied."
 
-    if base_url.endswith("/api/chat"):
-        return base_url
-
-    return f"{base_url}/api/chat"
-
-
-def _extract_message_content(
-    response: dict,
-) -> str:
-    """Extract assistant message content from an Ollama response."""
-
-    message = response.get(
-        "message"
+    return "\n".join(
+        f"{song['song_id']} | {song['title']}"
+        for song in songs
     )
 
-    if not isinstance(message, dict):
+
+def _validate_metadata_list(
+    sample: dict,
+    field: str,
+) -> None:
+    """Validate one list-valued metadata field."""
+
+    value = sample.get(field)
+
+    if not isinstance(value, list):
         raise ValueError(
-            "Ollama response is missing message"
+            f"Sample {field} must be a list"
         )
 
-    content = message.get(
-        "content"
-    )
-
-    if (
-        not isinstance(content, str)
-        or not content.strip()
+    if not all(
+        isinstance(item, str)
+        for item in value
     ):
         raise ValueError(
-            "Ollama response is missing message content"
+            f"Sample {field} must contain strings"
         )
 
-    return content.strip()
 
+def _validate_result_sample(
+    sample: dict,
+    expected_files: dict[int, str],
+    seen_file_ids: set[int],
+) -> None:
+    """Validate one assigned sample result."""
 
-def _parse_reconciliation_content(
-    content: str,
-) -> dict:
-    """Parse and minimally validate reconciliation JSON."""
-
-    try:
-        result = json.loads(
-            content
-        )
-
-    except json.JSONDecodeError as exc:
+    if not isinstance(sample, dict):
         raise ValueError(
-            "Ollama message content is not valid JSON"
-        ) from exc
+            "Each sample must be an object"
+        )
+
+    file_id = sample.get("file_id")
+
+    if (
+        not isinstance(file_id, int)
+        or isinstance(file_id, bool)
+    ):
+        raise ValueError(
+            "Each sample requires an integer file_id"
+        )
+
+    if file_id not in expected_files:
+        raise ValueError(
+            f"Unknown file_id returned: {file_id}"
+        )
+
+    if file_id in seen_file_ids:
+        raise ValueError(
+            f"file_id appears more than once: {file_id}"
+        )
+
+    filename = sample.get("filename")
+
+    if (
+        not isinstance(filename, str)
+        or not filename.strip()
+    ):
+        raise ValueError(
+            "Each sample requires a filename"
+        )
+
+    if filename != expected_files[file_id]:
+        raise ValueError(
+            f"Filename does not match file_id {file_id}"
+        )
+
+    confidence = sample.get("confidence")
+
+    if confidence not in VALID_CONFIDENCE_VALUES:
+        raise ValueError(
+            "Sample confidence must be high, medium or low"
+        )
+
+    for field in (
+        "purpose",
+        "content",
+        "variant",
+    ):
+        _validate_metadata_list(
+            sample,
+            field,
+        )
+
+    version = sample.get("version")
+
+    if (
+        version is not None
+        and not isinstance(version, str)
+    ):
+        raise ValueError(
+            "Sample version must be a string or null"
+        )
+
+    seen_file_ids.add(file_id)
+
+
+def _validate_unassigned_item(
+    item: dict,
+    expected_files: dict[int, str],
+    seen_file_ids: set[int],
+) -> None:
+    """Validate one unassigned result."""
+
+    if not isinstance(item, dict):
+        raise ValueError(
+            "Each unassigned item must be an object"
+        )
+
+    file_id = item.get("file_id")
+
+    if (
+        not isinstance(file_id, int)
+        or isinstance(file_id, bool)
+    ):
+        raise ValueError(
+            "Each unassigned item requires an integer file_id"
+        )
+
+    if file_id not in expected_files:
+        raise ValueError(
+            f"Unknown file_id returned: {file_id}"
+        )
+
+    if file_id in seen_file_ids:
+        raise ValueError(
+            f"file_id appears more than once: {file_id}"
+        )
+
+    filename = item.get("filename")
+
+    if (
+        not isinstance(filename, str)
+        or not filename.strip()
+    ):
+        raise ValueError(
+            "Each unassigned item requires a filename"
+        )
+
+    if filename != expected_files[file_id]:
+        raise ValueError(
+            f"Filename does not match file_id {file_id}"
+        )
+
+    reason = item.get("reason")
+
+    if (
+        not isinstance(reason, str)
+        or not reason.strip()
+    ):
+        raise ValueError(
+            "Each unassigned item requires a reason"
+        )
+
+    seen_file_ids.add(file_id)
+
+
+def validate_reconciliation_result(
+    result: dict,
+    job_payload: dict,
+) -> dict:
+    """Validate a reconciliation result returned by M5.
+
+    Returns the same result after successful validation.
+    """
 
     if not isinstance(result, dict):
         raise ValueError(
-            "Reconciliation result must be a JSON object"
+            "Reconciliation result must be an object"
         )
 
-    if not isinstance(
-        result.get("songs"),
-        list,
-    ):
+    songs = result.get("songs")
+    unassigned = result.get("unassigned")
+
+    if not isinstance(songs, list):
         raise ValueError(
             "Reconciliation result must contain a songs list"
         )
 
-    if not isinstance(
-        result.get("unassigned"),
-        list,
-    ):
+    if not isinstance(unassigned, list):
         raise ValueError(
             "Reconciliation result must contain an unassigned list"
         )
 
-    return result
+    payload_files = job_payload.get("files")
 
+    if not isinstance(payload_files, list):
+        raise ValueError(
+            "Job payload must contain a files list"
+        )
 
-def _validate_reconciliation_result(
-    result: dict,
-    file_count: int,
-) -> None:
-    """Validate reconciliation structure and file coverage."""
+    expected_files = {
+        item["file_id"]: item["filename"]
+        for item in payload_files
+    }
 
-    seen_file_ids = []
+    existing_song_ids = {
+        item["song_id"]
+        for item in job_payload.get(
+            "existing_songs",
+            [],
+        )
+    }
 
-    for song in result["songs"]:
+    seen_file_ids: set[int] = set()
+
+    for song in songs:
         if not isinstance(song, dict):
             raise ValueError(
                 "Each song must be an object"
             )
 
-        title = song.get(
-            "song_title"
-        )
-
-        status = song.get(
-            "status"
-        )
-
-        samples = song.get(
-            "samples"
+        title = song.get("song_title")
+        status = song.get("status")
+        samples = song.get("samples")
+        existing_song_id = song.get(
+            "existing_song_id"
         )
 
         if (
@@ -237,253 +373,121 @@ def _validate_reconciliation_result(
                 "Each song requires a song_title"
             )
 
-        if status not in {
-            "confirmed",
-            "provisional",
-        }:
+        if status not in VALID_SONG_STATUSES:
             raise ValueError(
                 "Song status must be confirmed or provisional"
             )
 
-        if not isinstance(
-            samples,
-            list,
-        ):
+        if not isinstance(samples, list):
             raise ValueError(
                 "Each song requires a samples list"
             )
 
+        if existing_song_id is not None:
+            if (
+                not isinstance(existing_song_id, int)
+                or isinstance(existing_song_id, bool)
+            ):
+                raise ValueError(
+                    "existing_song_id must be an integer or null"
+                )
+
+            if existing_song_id not in existing_song_ids:
+                raise ValueError(
+                    "Result refers to an unknown existing song"
+                )
+
+            if status != "confirmed":
+                raise ValueError(
+                    "Existing-song matches must have confirmed status"
+                )
+
+        elif status == "confirmed":
+            raise ValueError(
+                "Confirmed songs require an existing_song_id"
+            )
+
         for sample in samples:
-            if not isinstance(
+            _validate_result_sample(
                 sample,
-                dict,
-            ):
-                raise ValueError(
-                    "Each sample must be an object"
-                )
-
-            file_id = sample.get(
-                "file_id"
+                expected_files,
+                seen_file_ids,
             )
 
-            if (
-                not isinstance(file_id, int)
-                or isinstance(file_id, bool)
-            ):
-                raise ValueError(
-                    "Each sample requires an integer file_id"
-                )
-
-            filename = sample.get(
-                "filename"
-            )
-
-            if (
-                not isinstance(filename, str)
-                or not filename.strip()
-            ):
-                raise ValueError(
-                    "Each sample requires a filename"
-                )
-
-            confidence = sample.get(
-                "confidence"
-            )
-
-            if confidence not in {
-                "high",
-                "medium",
-                "low",
-            }:
-                raise ValueError(
-                    "Sample confidence must be high, medium or low"
-                )
-
-            for field in (
-                "purpose",
-                "content",
-                "variant",
-            ):
-                value = sample.get(
-                    field
-                )
-
-                if not isinstance(
-                    value,
-                    list,
-                ):
-                    raise ValueError(
-                        f"Sample {field} must be a list"
-                    )
-
-                if not all(
-                    isinstance(item, str)
-                    for item in value
-                ):
-                    raise ValueError(
-                        f"Sample {field} must contain strings"
-                    )
-
-            version = sample.get(
-                "version"
-            )
-
-            if (
-                version is not None
-                and not isinstance(version, str)
-            ):
-                raise ValueError(
-                    "Sample version must be a string or null"
-                )
-
-            seen_file_ids.append(
-                file_id
-            )
-
-    for item in result["unassigned"]:
-        if not isinstance(
+    for item in unassigned:
+        _validate_unassigned_item(
             item,
-            dict,
-        ):
-            raise ValueError(
-                "Each unassigned item must be an object"
-            )
-
-        file_id = item.get(
-            "file_id"
+            expected_files,
+            seen_file_ids,
         )
 
-        if (
-            not isinstance(file_id, int)
-            or isinstance(file_id, bool)
-        ):
-            raise ValueError(
-                "Each unassigned item requires an integer file_id"
-            )
-
-        filename = item.get(
-            "filename"
-        )
-
-        if (
-            not isinstance(filename, str)
-            or not filename.strip()
-        ):
-            raise ValueError(
-                "Each unassigned item requires a filename"
-            )
-
-        reason = item.get(
-            "reason"
-        )
-
-        if (
-            not isinstance(reason, str)
-            or not reason.strip()
-        ):
-            raise ValueError(
-                "Each unassigned item requires a reason"
-            )
-
-        seen_file_ids.append(
-            file_id
-        )
-
-    expected_file_ids = list(
-        range(1, file_count + 1)
-    )
-
-    if sorted(seen_file_ids) != expected_file_ids:
+    if seen_file_ids != set(expected_files):
         raise ValueError(
             "Each input file ID must appear exactly once"
         )
 
+    return result
 
-def reconcile_batch(
-    files: list[dict],
-    config_path: str | Path = DEFAULT_CONFIG_PATH,
-    prompt_path: str | Path = DEFAULT_PROMPT_PATH,
-    post_json: Callable[[str, dict], dict] = _post_json,
-) -> dict[str, Any]:
-    """Reconcile a processed batch using a local Ollama model.
 
-    Returns proposed classifications only.
+def reconciliation_result_to_proposals(
+    result: dict,
+) -> list:
+    """Convert a validated result into proposal records.
 
-    This function does not modify audio files or write anything
-    to persistent storage.
+    These dictionaries are suitable for later persistence as
+    ReconciliationProposal records.
     """
 
-    if not files:
-        return {
-            "songs": [],
-            "unassigned": [],
-        }
+    proposals = []
+    new_group_number = 0
 
-    config = load_config(
-        config_path
-    )
+    for song in result["songs"]:
+        existing_song_id = song.get(
+            "existing_song_id"
+        )
 
-    prompt = load_reconciliation_prompt(
-        prompt_path
-    )
+        if existing_song_id is None:
+            new_group_number += 1
+            proposal_type = "new_song"
+            group_key = (
+                f"new-group-{new_group_number}"
+            )
+        else:
+            proposal_type = "existing_song"
+            group_key = None
 
-    batch_text = format_batch_for_reconciliation(
-        files
-    )
+        for sample in song["samples"]:
+            proposals.append(
+                {
+                    "sample_id": sample["file_id"],
+                    "proposal_type": proposal_type,
+                    "proposed_song_id": existing_song_id,
+                    "proposed_title": song["song_title"],
+                    "proposed_group_key": group_key,
+                    "confidence": sample["confidence"],
+                    "purpose": sample["purpose"],
+                    "content": sample["content"],
+                    "variant": sample["variant"],
+                    "version": sample["version"],
+                    "reason": None,
+                }
+            )
 
-    ollama_config = config[
-        "ollama"
-    ]
-
-    reconciliation_config = config[
-        "reconciliation"
-    ]
-
-    chat_url = _build_chat_url(
-        ollama_config["url"]
-    )
-
-    user_message = (
-        "Reconcile the following recordings.\n\n"
-        f"{batch_text}"
-    )
-
-    payload = {
-        "model": ollama_config["model"],
-        "stream": False,
-        "messages": [
+    for item in result["unassigned"]:
+        proposals.append(
             {
-                "role": "system",
-                "content": prompt,
-            },
-            {
-                "role": "user",
-                "content": user_message,
-            },
-        ],
-        "options": {
-            "temperature": reconciliation_config[
-                "temperature"
-            ],
-        },
-    }
+                "sample_id": item["file_id"],
+                "proposal_type": "unassigned",
+                "proposed_song_id": None,
+                "proposed_title": None,
+                "proposed_group_key": None,
+                "confidence": None,
+                "purpose": [],
+                "content": [],
+                "variant": [],
+                "version": None,
+                "reason": item["reason"],
+            }
+        )
 
-    response = post_json(
-        chat_url,
-        payload,
-    )
-
-    content = _extract_message_content(
-        response
-    )
-
-    result = _parse_reconciliation_content(
-        content
-    )
-
-    _validate_reconciliation_result(
-        result,
-        file_count=len(files),
-    )
-
-    return result
+    return proposals

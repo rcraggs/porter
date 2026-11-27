@@ -9,3 +9,10 @@ temperature = 0.1
 
 [database]
 url = "sqlite:///music_samples.db"
+
+[storage]
+inbox = "/path/to/inbox"
+library = "/path/to/permanent/library"
+
+[workflow]
+reconcile = true

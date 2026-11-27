@@ -1,4 +1,4 @@
-"""Database connection and persistence functions."""
+"""Database connection and ingest persistence functions."""
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
@@ -10,14 +10,12 @@ config = load_config()
 
 DATABASE_URL = config["database"]["url"]
 
-
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False}
     if DATABASE_URL.startswith("sqlite")
     else {},
 )
-
 
 SessionLocal = sessionmaker(
     bind=engine,
@@ -32,24 +30,25 @@ class Base(DeclarativeBase):
     pass
 
 
-def persist_processed_batch(
+def persist_ingest_batch(
     files: list[dict],
 ) -> dict:
-    """Persist processed recording sessions and samples.
+    """Persist a completed ingest batch.
 
-    Existing samples are identified by their unique path and
-    are not inserted again.
+    This function stores factual information produced by the ingest
+    pipeline. It has no knowledge of reconciliation or the LLM.
 
-    The complete operation is committed as one transaction.
+    Samples are identified by their permanent path, making repeated
+    calls safe against duplicate insertion.
+
+    The complete database operation is committed as one transaction.
     """
 
-    # Import here to avoid circular imports:
-    # models.py imports Base from this file.
     from app.models import RecordingSession, Sample
 
     created_sessions = 0
     created_samples = 0
-    skipped_samples = 0
+    existing_samples = 0
 
     with SessionLocal() as db:
         try:
@@ -85,14 +84,14 @@ def persist_processed_batch(
                         session_code
                     ] = recording_session
 
-                existing_sample = db.scalar(
+                sample = db.scalar(
                     select(Sample).where(
                         Sample.path == item["path"]
                     )
                 )
 
-                if existing_sample is not None:
-                    skipped_samples += 1
+                if sample is not None:
+                    existing_samples += 1
                     continue
 
                 sample = Sample(
@@ -106,9 +105,7 @@ def persist_processed_batch(
                     music_start_seconds=item.get(
                         "music_start_seconds"
                     ),
-                    bpm=item.get(
-                        "bpm"
-                    ),
+                    bpm=item.get("bpm"),
                     beat_confidence=item.get(
                         "beat_confidence"
                     ),
@@ -136,5 +133,5 @@ def persist_processed_batch(
     return {
         "created_sessions": created_sessions,
         "created_samples": created_samples,
-        "skipped_samples": skipped_samples,
+        "existing_samples": existing_samples,
     }

@@ -1,85 +1,74 @@
-import json
-from pathlib import Path
-
 import pytest
 
 from app.reconcile import (
+    PROTOCOL_VERSION,
+    build_reconciliation_payload,
     format_batch_for_reconciliation,
-    load_reconciliation_prompt,
-    reconcile_batch,
+    format_existing_songs,
+    reconciliation_result_to_proposals,
+    validate_reconciliation_result,
 )
 
 
-def write_config(tmp_path: Path) -> Path:
-    config_path = tmp_path / "config.toml"
-
-    config_path.write_text(
-        """
-[database]
-url = "sqlite:///test.db"
-
-[ollama]
-url = "http://localhost:11434"
-model = "qwen3.5:9b"
-
-[reconciliation]
-temperature = 0.1
-""",
-        encoding="utf-8",
-    )
-
-    return config_path
-
-def write_prompt(tmp_path: Path) -> Path:
-    prompt_path = tmp_path / "reconciliation.md"
-
-    prompt_path.write_text(
-        "# Test reconciliation prompt",
-        encoding="utf-8",
-    )
-
-    return prompt_path
-
-
-def valid_files():
+def sample_records():
     return [
         {
-            "filename": "4 Times Words.m4a",
-            "session_id": "S001",
+            "id": 17,
+            "filename": "Poster Child Piano.mp3",
+            "session_id": "session-a",
         },
         {
-            "filename": "4 Tube 5.m4a",
-            "session_id": "S001",
+            "id": 18,
+            "filename": "Poster Child Melody.mp3",
+            "session_id": "session-a",
         },
         {
-            "filename": "Unknown Idea.m4a",
-            "session_id": "S002",
+            "id": 35,
+            "filename": "Unknown Idea.mp3",
+            "session_id": "session-b",
         },
     ]
+
+
+def existing_songs():
+    return [
+        {
+            "id": 4,
+            "title": "Existing Song",
+        }
+    ]
+
+
+def job_payload():
+    return build_reconciliation_payload(
+        sample_records(),
+        existing_songs(),
+    )
 
 
 def valid_result():
     return {
         "songs": [
             {
-                "song_title": "Four Times Five",
+                "song_title": "Poster Child",
                 "status": "provisional",
+                "existing_song_id": None,
                 "samples": [
                     {
-                        "file_id": 1,
-                        "filename": "4 Times Words.m4a",
+                        "file_id": 17,
+                        "filename": "Poster Child Piano.mp3",
                         "confidence": "high",
                         "purpose": [],
-                        "content": [],
+                        "content": ["piano"],
                         "variant": [],
                         "version": None,
                     },
                     {
-                        "file_id": 2,
-                        "filename": "4 Tube 5.m4a",
-                        "confidence": "medium",
+                        "file_id": 18,
+                        "filename": "Poster Child Melody.mp3",
+                        "confidence": "high",
                         "purpose": [],
-                        "content": [],
+                        "content": ["melody"],
                         "variant": [],
                         "version": None,
                     },
@@ -88,112 +77,349 @@ def valid_result():
         ],
         "unassigned": [
             {
-                "file_id": 3,
-                "filename": "Unknown Idea.m4a",
+                "file_id": 35,
+                "filename": "Unknown Idea.mp3",
                 "reason": "Insufficient filename evidence",
             }
         ],
     }
 
 
-def make_response(result):
-    return {
-        "message": {
-            "content": json.dumps(result),
-        }
+def test_build_reconciliation_payload():
+    result = job_payload()
+
+    assert result == {
+        "protocol_version": PROTOCOL_VERSION,
+        "files": [
+            {
+                "file_id": 17,
+                "session_id": "session-a",
+                "filename": "Poster Child Piano.mp3",
+            },
+            {
+                "file_id": 18,
+                "session_id": "session-a",
+                "filename": "Poster Child Melody.mp3",
+            },
+            {
+                "file_id": 35,
+                "session_id": "session-b",
+                "filename": "Unknown Idea.mp3",
+            },
+        ],
+        "existing_songs": [
+            {
+                "song_id": 4,
+                "title": "Existing Song",
+            }
+        ],
     }
 
 
-def test_formats_batch():
-    result = format_batch_for_reconciliation(
-        valid_files()
-    )
-
-    assert result == (
-        "1 | S001 | 4 Times Words.m4a\n"
-        "2 | S001 | 4 Tube 5.m4a\n"
-        "3 | S002 | Unknown Idea.m4a"
-    )
-
-
-def test_empty_batch_format_returns_empty_string():
-    assert format_batch_for_reconciliation([]) == ""
-
-
-def test_loads_prompt(tmp_path):
-    prompt_path = write_prompt(tmp_path)
-
-    result = load_reconciliation_prompt(
-        prompt_path
-    )
-
-    assert result == "# Test reconciliation prompt"
-
-
-def test_rejects_missing_prompt(tmp_path):
-    prompt_path = tmp_path / "missing.md"
-
-    with pytest.raises(
-        FileNotFoundError,
-        match="Reconciliation prompt does not exist",
-    ):
-        load_reconciliation_prompt(
-            prompt_path
-        )
-
-
-def test_rejects_empty_prompt(tmp_path):
-    prompt_path = tmp_path / "empty.md"
-
-    prompt_path.write_text(
-        "",
-        encoding="utf-8",
-    )
+def test_build_payload_requires_sample_id():
+    samples = sample_records()
+    del samples[0]["id"]
 
     with pytest.raises(
         ValueError,
-        match="Reconciliation prompt is empty",
+        match="integer id",
     ):
-        load_reconciliation_prompt(
-            prompt_path
+        build_reconciliation_payload(
+            samples,
+            [],
         )
 
 
-def test_reconcile_batch_returns_new_schema(tmp_path):
-    config_path = write_config(tmp_path)
-    prompt_path = write_prompt(tmp_path)
+def test_build_payload_requires_filename():
+    samples = sample_records()
+    samples[0]["filename"] = ""
 
-    files = valid_files()
-
-    def fake_post_json(url, payload):
-        assert url == "http://localhost:11434/api/chat"
-
-        assert payload["model"] == "qwen3.5:9b"
-        assert payload["stream"] is False
-        assert payload["options"]["temperature"] == 0.1
-
-        assert (
-            payload["messages"][0]["content"]
-            == "# Test reconciliation prompt"
+    with pytest.raises(
+        ValueError,
+        match="requires a filename",
+    ):
+        build_reconciliation_payload(
+            samples,
+            [],
         )
 
-        user_message = payload["messages"][1][
-            "content"
-        ]
 
-        assert "1 | S001 | 4 Times Words.m4a" in user_message
-        assert "2 | S001 | 4 Tube 5.m4a" in user_message
-        assert "3 | S002 | Unknown Idea.m4a" in user_message
+def test_formats_batch_for_worker_prompt():
+    payload = job_payload()
 
-        return make_response(
-            valid_result()
-        )
-
-    result = reconcile_batch(
-        files,
-        config_path=config_path,
-        prompt_path=prompt_path,
-        post_json=fake_post_json,
+    result = format_batch_for_reconciliation(
+        payload["files"]
     )
 
-    assert result == valid_result()
+    assert result == (
+        "17 | session-a | Poster Child Piano.mp3\n"
+        "18 | session-a | Poster Child Melody.mp3\n"
+        "35 | session-b | Unknown Idea.mp3"
+    )
+
+
+def test_formats_existing_songs():
+    payload = job_payload()
+
+    result = format_existing_songs(
+        payload["existing_songs"]
+    )
+
+    assert result == "4 | Existing Song"
+
+
+def test_formats_no_existing_songs():
+    assert format_existing_songs([]) == (
+        "None supplied."
+    )
+
+
+def test_valid_result_is_accepted():
+    result = valid_result()
+
+    validated = validate_reconciliation_result(
+        result,
+        job_payload(),
+    )
+
+    assert validated is result
+
+
+def test_existing_song_match_is_accepted():
+    payload = job_payload()
+
+    result = {
+        "songs": [
+            {
+                "song_title": "Existing Song",
+                "status": "confirmed",
+                "existing_song_id": 4,
+                "samples": [
+                    {
+                        "file_id": 17,
+                        "filename": "Poster Child Piano.mp3",
+                        "confidence": "medium",
+                        "purpose": [],
+                        "content": ["piano"],
+                        "variant": [],
+                        "version": None,
+                    }
+                ],
+            }
+        ],
+        "unassigned": [
+            {
+                "file_id": 18,
+                "filename": "Poster Child Melody.mp3",
+                "reason": "Insufficient evidence",
+            },
+            {
+                "file_id": 35,
+                "filename": "Unknown Idea.mp3",
+                "reason": "Insufficient evidence",
+            },
+        ],
+    }
+
+    validate_reconciliation_result(
+        result,
+        payload,
+    )
+
+
+def test_rejects_unknown_existing_song():
+    result = valid_result()
+
+    result["songs"][0]["status"] = "confirmed"
+    result["songs"][0][
+        "existing_song_id"
+    ] = 999
+
+    with pytest.raises(
+        ValueError,
+        match="unknown existing song",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_confirmed_song_requires_existing_song_id():
+    result = valid_result()
+
+    result["songs"][0]["status"] = "confirmed"
+
+    with pytest.raises(
+        ValueError,
+        match="Confirmed songs require",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_rejects_unknown_file_id():
+    result = valid_result()
+
+    result["songs"][0]["samples"][0][
+        "file_id"
+    ] = 999
+
+    with pytest.raises(
+        ValueError,
+        match="Unknown file_id",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_rejects_filename_mismatch():
+    result = valid_result()
+
+    result["songs"][0]["samples"][0][
+        "filename"
+    ] = "Wrong filename.mp3"
+
+    with pytest.raises(
+        ValueError,
+        match="Filename does not match",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_rejects_duplicate_file_id():
+    result = valid_result()
+
+    result["songs"][0]["samples"][1][
+        "file_id"
+    ] = 17
+    result["songs"][0]["samples"][1][
+        "filename"
+    ] = "Poster Child Piano.mp3"
+
+    with pytest.raises(
+        ValueError,
+        match="appears more than once",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_rejects_missing_file():
+    result = valid_result()
+
+    result["unassigned"] = []
+
+    with pytest.raises(
+        ValueError,
+        match="exactly once",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_rejects_invalid_confidence():
+    result = valid_result()
+
+    result["songs"][0]["samples"][0][
+        "confidence"
+    ] = "certain"
+
+    with pytest.raises(
+        ValueError,
+        match="high, medium or low",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_rejects_non_string_version():
+    result = valid_result()
+
+    result["songs"][0]["samples"][0][
+        "version"
+    ] = ["V1"]
+
+    with pytest.raises(
+        ValueError,
+        match="string or null",
+    ):
+        validate_reconciliation_result(
+            result,
+            job_payload(),
+        )
+
+
+def test_result_converts_to_proposals():
+    proposals = reconciliation_result_to_proposals(
+        valid_result()
+    )
+
+    assert len(proposals) == 3
+
+    piano = proposals[0]
+
+    assert piano["sample_id"] == 17
+    assert piano["proposal_type"] == "new_song"
+    assert piano["proposed_song_id"] is None
+    assert piano["proposed_title"] == "Poster Child"
+    assert piano["proposed_group_key"] == "new-group-1"
+    assert piano["confidence"] == "high"
+    assert piano["content"] == ["piano"]
+
+    unknown = proposals[2]
+
+    assert unknown["sample_id"] == 35
+    assert unknown["proposal_type"] == "unassigned"
+    assert unknown["proposed_song_id"] is None
+    assert unknown["proposed_title"] is None
+    assert unknown["reason"] == (
+        "Insufficient filename evidence"
+    )
+
+
+def test_existing_song_converts_to_existing_song_proposal():
+    result = {
+        "songs": [
+            {
+                "song_title": "Existing Song",
+                "status": "confirmed",
+                "existing_song_id": 4,
+                "samples": [
+                    {
+                        "file_id": 17,
+                        "filename": "Poster Child Piano.mp3",
+                        "confidence": "medium",
+                        "purpose": [],
+                        "content": ["piano"],
+                        "variant": [],
+                        "version": None,
+                    }
+                ],
+            }
+        ],
+        "unassigned": [],
+    }
+
+    proposals = reconciliation_result_to_proposals(
+        result
+    )
+
+    assert proposals[0]["proposal_type"] == (
+        "existing_song"
+    )
+    assert proposals[0]["proposed_song_id"] == 4
+    assert proposals[0]["proposed_group_key"] is None

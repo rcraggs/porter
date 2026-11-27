@@ -2,11 +2,18 @@ from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import create_engine, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
-from app.database import Base, persist_processed_batch
-from app.models import RecordingSession, Sample
+from app.database import Base, persist_ingest_batch
+from app.models import (
+    ReconciliationJob,
+    ReconciliationProposal,
+    RecordingSession,
+    Sample,
+    Song,
+)
 
 
 @pytest.fixture
@@ -17,9 +24,7 @@ def test_database(tmp_path, monkeypatch):
 
     engine = create_engine(
         f"sqlite:///{database_path}",
-        connect_args={
-            "check_same_thread": False,
-        },
+        connect_args={"check_same_thread": False},
     )
 
     Base.metadata.create_all(engine)
@@ -75,19 +80,22 @@ def make_sample(
     }
 
 
-def test_persist_processed_batch_creates_session_and_sample(
+# ---------------------------------------------------------------------------
+# Ingest persistence tests
+# ---------------------------------------------------------------------------
+
+
+def test_persist_ingest_batch_creates_session_and_sample(
     test_database,
 ):
-    files = [
-        make_sample(),
-    ]
-
-    result = persist_processed_batch(files)
+    result = persist_ingest_batch(
+        [make_sample()]
+    )
 
     assert result == {
         "created_sessions": 1,
         "created_samples": 1,
-        "skipped_samples": 0,
+        "existing_samples": 0,
     }
 
     with test_database() as db:
@@ -105,21 +113,16 @@ def test_persist_processed_batch_creates_session_and_sample(
         assert sample is not None
         assert sample.filename == "sample.wav"
         assert sample.path == "/music/sample.wav"
-
         assert sample.duration_seconds == 120.5
         assert sample.music_start_seconds == 3.25
         assert sample.bpm == 118.2
         assert sample.beat_confidence == 3.7
-
         assert sample.time_signature == "4/4"
         assert sample.time_signature_confidence == 0.72
-
         assert sample.analysis_error is None
 
-        assert (
-            sample.session_id
-            == recording_session.id
-        )
+        assert sample.session_id == recording_session.id
+        assert sample.song_id is None
 
 
 def test_files_in_same_session_share_database_session(
@@ -136,39 +139,24 @@ def test_files_in_same_session_share_database_session(
         ),
     ]
 
-    result = persist_processed_batch(files)
+    result = persist_ingest_batch(files)
 
     assert result == {
         "created_sessions": 1,
         "created_samples": 2,
-        "skipped_samples": 0,
+        "existing_samples": 0,
     }
 
     with test_database() as db:
-        session_count = db.scalar(
-            select(
-                func.count(
-                    RecordingSession.id
-                )
-            )
-        )
-
         samples = db.scalars(
-            select(Sample).order_by(
-                Sample.id
-            )
+            select(Sample).order_by(Sample.id)
         ).all()
 
-        assert session_count == 1
         assert len(samples) == 2
-
-        assert (
-            samples[0].session_id
-            == samples[1].session_id
-        )
+        assert samples[0].session_id == samples[1].session_id
 
 
-def test_different_session_ids_create_different_sessions(
+def test_different_sessions_create_different_database_sessions(
     test_database,
 ):
     files = [
@@ -184,7 +172,7 @@ def test_different_session_ids_create_different_sessions(
         ),
     ]
 
-    result = persist_processed_batch(files)
+    result = persist_ingest_batch(files)
 
     assert result["created_sessions"] == 2
     assert result["created_samples"] == 2
@@ -192,49 +180,36 @@ def test_different_session_ids_create_different_sessions(
     with test_database() as db:
         session_count = db.scalar(
             select(
-                func.count(
-                    RecordingSession.id
-                )
+                func.count(RecordingSession.id)
             )
         )
 
         assert session_count == 2
 
 
-def test_duplicate_sample_path_is_skipped(
+def test_repeated_batch_does_not_duplicate_samples(
     test_database,
 ):
-    files = [
-        make_sample(),
-    ]
+    files = [make_sample()]
 
-    first_result = persist_processed_batch(
-        files
-    )
-
-    second_result = persist_processed_batch(
-        files
-    )
+    first_result = persist_ingest_batch(files)
+    second_result = persist_ingest_batch(files)
 
     assert first_result == {
         "created_sessions": 1,
         "created_samples": 1,
-        "skipped_samples": 0,
+        "existing_samples": 0,
     }
 
     assert second_result == {
         "created_sessions": 0,
         "created_samples": 0,
-        "skipped_samples": 1,
+        "existing_samples": 1,
     }
 
     with test_database() as db:
         sample_count = db.scalar(
-            select(
-                func.count(
-                    Sample.id
-                )
-            )
+            select(func.count(Sample.id))
         )
 
         assert sample_count == 1
@@ -253,9 +228,7 @@ def test_analysis_error_is_persisted(
         "RuntimeError: cannot decode"
     )
 
-    persist_processed_batch(
-        [sample]
-    )
+    persist_ingest_batch([sample])
 
     with test_database() as db:
         stored_sample = db.scalar(
@@ -265,43 +238,329 @@ def test_analysis_error_is_persisted(
         assert stored_sample.bpm is None
         assert stored_sample.beat_confidence is None
         assert stored_sample.time_signature is None
-        assert (
-            stored_sample.time_signature_confidence
-            is None
-        )
-
+        assert stored_sample.time_signature_confidence is None
         assert stored_sample.analysis_error == (
             "RuntimeError: cannot decode"
         )
 
 
-def test_empty_batch_changes_nothing(
+def test_existing_sample_is_not_modified(
     test_database,
 ):
-    result = persist_processed_batch([])
+    persist_ingest_batch(
+        [make_sample()]
+    )
 
-    assert result == {
-        "created_sessions": 0,
-        "created_samples": 0,
-        "skipped_samples": 0,
-    }
+    changed = make_sample()
+    changed["bpm"] = 999.0
+
+    result = persist_ingest_batch(
+        [changed]
+    )
+
+    assert result["existing_samples"] == 1
+
+    with test_database() as db:
+        sample = db.scalar(
+            select(Sample)
+        )
+
+        assert sample.bpm == 118.2
+
+
+def test_transaction_rolls_back_on_invalid_input(
+    test_database,
+):
+    files = [
+        make_sample(
+            filename="good.wav",
+            path="/music/good.wav",
+        ),
+        {
+            "filename": "bad.wav",
+            "path": "/music/bad.wav",
+        },
+    ]
+
+    with pytest.raises(KeyError):
+        persist_ingest_batch(files)
 
     with test_database() as db:
         sample_count = db.scalar(
-            select(
-                func.count(
-                    Sample.id
-                )
-            )
+            select(func.count(Sample.id))
         )
 
         session_count = db.scalar(
-            select(
-                func.count(
-                    RecordingSession.id
-                )
-            )
+            select(func.count(RecordingSession.id))
         )
 
         assert sample_count == 0
         assert session_count == 0
+
+
+def test_empty_batch_changes_nothing(
+    test_database,
+):
+    result = persist_ingest_batch([])
+
+    assert result == {
+        "created_sessions": 0,
+        "created_samples": 0,
+        "existing_samples": 0,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Reconciliation model tests
+# ---------------------------------------------------------------------------
+
+
+def test_reconciliation_job_defaults(
+    test_database,
+):
+    with test_database() as db:
+        job = ReconciliationJob(
+            job_key="job-001",
+            payload={
+                "files": [
+                    {
+                        "file_id": 1,
+                        "filename": "sample.mp3",
+                    }
+                ]
+            },
+        )
+
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+
+        assert job.status == "pending"
+        assert job.protocol_version == "1"
+        assert job.attempt_count == 0
+        assert job.raw_result is None
+        assert job.claimed_by is None
+        assert job.created_at is not None
+
+
+def test_reconciliation_job_stores_json_payload(
+    test_database,
+):
+    payload = {
+        "files": [
+            {
+                "file_id": 1,
+                "filename": "Poster Child Piano.mp3",
+            }
+        ],
+        "songs": [
+            {
+                "song_id": 4,
+                "title": "Poster Child",
+            }
+        ],
+    }
+
+    with test_database() as db:
+        job = ReconciliationJob(
+            job_key="job-002",
+            payload=payload,
+        )
+
+        db.add(job)
+        db.commit()
+
+        stored = db.scalar(
+            select(ReconciliationJob).where(
+                ReconciliationJob.job_key == "job-002"
+            )
+        )
+
+        assert stored.payload == payload
+
+
+def test_proposal_links_job_and_sample(
+    test_database,
+):
+    persist_ingest_batch(
+        [make_sample()]
+    )
+
+    with test_database() as db:
+        sample = db.scalar(
+            select(Sample)
+        )
+
+        job = ReconciliationJob(
+            job_key="job-003",
+            payload={"files": []},
+        )
+
+        db.add(job)
+        db.flush()
+
+        proposal = ReconciliationProposal(
+            job_id=job.id,
+            sample_id=sample.id,
+            proposal_type="new_song",
+            proposed_title="Test Song",
+            proposed_group_key="group-1",
+            confidence="high",
+            purpose=["chorus"],
+            content=[],
+            variant=[],
+            version="V1",
+        )
+
+        db.add(proposal)
+        db.commit()
+
+        stored = db.scalar(
+            select(ReconciliationProposal)
+        )
+
+        assert stored.job_id == job.id
+        assert stored.sample_id == sample.id
+        assert stored.proposal_type == "new_song"
+        assert stored.proposed_title == "Test Song"
+        assert stored.confidence == "high"
+        assert stored.purpose == ["chorus"]
+        assert stored.version == "V1"
+        assert stored.review_status == "pending"
+
+
+def test_proposal_can_reference_existing_song(
+    test_database,
+):
+    persist_ingest_batch(
+        [make_sample()]
+    )
+
+    with test_database() as db:
+        sample = db.scalar(
+            select(Sample)
+        )
+
+        song = Song(
+            title="Existing Song",
+            status="confirmed",
+        )
+
+        job = ReconciliationJob(
+            job_key="job-004",
+            payload={"files": []},
+        )
+
+        db.add_all([song, job])
+        db.flush()
+
+        proposal = ReconciliationProposal(
+            job_id=job.id,
+            sample_id=sample.id,
+            proposal_type="existing_song",
+            proposed_song_id=song.id,
+            confidence="high",
+            purpose=[],
+            content=[],
+            variant=[],
+        )
+
+        db.add(proposal)
+        db.commit()
+
+        assert proposal.proposed_song_id == song.id
+
+        # Proposal does not modify the authoritative assignment.
+        assert sample.song_id is None
+
+
+def test_unassigned_proposal_does_not_assign_song(
+    test_database,
+):
+    persist_ingest_batch(
+        [make_sample()]
+    )
+
+    with test_database() as db:
+        sample = db.scalar(
+            select(Sample)
+        )
+
+        job = ReconciliationJob(
+            job_key="job-005",
+            payload={"files": []},
+        )
+
+        db.add(job)
+        db.flush()
+
+        proposal = ReconciliationProposal(
+            job_id=job.id,
+            sample_id=sample.id,
+            proposal_type="unassigned",
+            reason="Insufficient filename evidence",
+            purpose=[],
+            content=[],
+            variant=[],
+        )
+
+        db.add(proposal)
+        db.commit()
+
+        assert proposal.proposed_song_id is None
+        assert proposal.proposed_title is None
+        assert proposal.reason == (
+            "Insufficient filename evidence"
+        )
+
+        assert sample.song_id is None
+
+
+def test_only_one_proposal_per_job_and_sample(
+    test_database,
+):
+    persist_ingest_batch(
+        [make_sample()]
+    )
+
+    with test_database() as db:
+        sample = db.scalar(
+            select(Sample)
+        )
+
+        job = ReconciliationJob(
+            job_key="job-006",
+            payload={"files": []},
+        )
+
+        db.add(job)
+        db.flush()
+
+        first = ReconciliationProposal(
+            job_id=job.id,
+            sample_id=sample.id,
+            proposal_type="unassigned",
+            purpose=[],
+            content=[],
+            variant=[],
+        )
+
+        db.add(first)
+        db.commit()
+
+        duplicate = ReconciliationProposal(
+            job_id=job.id,
+            sample_id=sample.id,
+            proposal_type="new_song",
+            proposed_title="Duplicate",
+            purpose=[],
+            content=[],
+            variant=[],
+        )
+
+        db.add(duplicate)
+
+        with pytest.raises(IntegrityError):
+            db.commit()
+
+        db.rollback()

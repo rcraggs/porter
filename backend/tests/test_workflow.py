@@ -1,0 +1,610 @@
+"""Tests for the ingest workflow manager."""
+
+from datetime import datetime, timezone
+from pathlib import Path
+import shutil
+
+import pytest
+
+import app.workflow as workflow
+from app.workflow import (
+    WorkflowDependencies,
+    WorkflowError,
+    add_persistent_session_keys,
+    plan_storage_moves,
+    run_ingest_workflow,
+)
+
+
+@pytest.fixture
+def workflow_config(
+    tmp_path,
+    monkeypatch,
+):
+    """Provide isolated inbox and library directories."""
+
+    inbox = tmp_path / "inbox"
+    library = tmp_path / "library"
+
+    inbox.mkdir()
+    library.mkdir()
+
+    monkeypatch.setattr(
+        workflow,
+        "load_config",
+        lambda: {
+            "storage": {
+                "inbox": str(inbox),
+                "library": str(library),
+            }
+        },
+    )
+
+    return inbox, library
+
+
+def make_file_record(
+    path: Path,
+    *,
+    filename: str | None = None,
+    session_id: str = "S001",
+    created_at: datetime | None = None,
+) -> dict:
+    """Create one representative workflow file record."""
+
+    if filename is None:
+        filename = path.name
+
+    if created_at is None:
+        created_at = datetime(
+            2026,
+            11,
+            27,
+            10,
+            30,
+            tzinfo=timezone.utc,
+        )
+
+    return {
+        "filename": filename,
+        "path": str(path),
+        "created_at": created_at,
+        "session_id": session_id,
+    }
+
+
+def identity(files: list[dict]) -> list[dict]:
+    """Return workflow records unchanged."""
+
+    return files
+
+
+def test_no_files_is_successful_no_op(
+    workflow_config,
+):
+    dependencies = WorkflowDependencies(
+        scan=lambda path: [],
+        assign_sessions=identity,
+        analyse=identity,
+        persist=lambda files: {},
+    )
+
+    result = run_ingest_workflow(
+        dependencies=dependencies,
+    )
+
+    assert result.status == "no_files"
+    assert result.files == []
+    assert result.persistence is None
+    assert result.moved_files == []
+    assert result.warnings == []
+
+
+def test_ingest_moves_and_persists_file(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    source = inbox / "sample.mp3"
+    source.write_bytes(b"audio")
+
+    records = [
+        make_file_record(source)
+    ]
+
+    persisted = {}
+
+    def fake_persist(files: list[dict]) -> dict:
+        persisted["files"] = files
+
+        return {
+            "created_sessions": 1,
+            "created_samples": 1,
+            "existing_samples": 0,
+        }
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=identity,
+        analyse=identity,
+        persist=fake_persist,
+        move=shutil.move,
+    )
+
+    result = run_ingest_workflow(
+        dependencies=dependencies,
+    )
+
+    assert result.status == "completed"
+
+    assert result.persistence == {
+        "created_sessions": 1,
+        "created_samples": 1,
+        "existing_samples": 0,
+    }
+
+    assert not source.exists()
+
+    permanent_path = Path(
+        result.files[0]["path"]
+    )
+
+    assert permanent_path.exists()
+    assert permanent_path.is_relative_to(
+        library
+    )
+
+    assert result.files[0]["source_path"] == str(
+        source.resolve()
+    )
+
+    assert persisted["files"][0]["path"] == str(
+        permanent_path
+    )
+
+    assert len(result.moved_files) == 1
+    assert result.moved_files[0].completed is True
+
+
+def test_session_assignment_and_analysis_are_called(
+    workflow_config,
+):
+    inbox, _ = workflow_config
+
+    source = inbox / "sample.mp3"
+    source.write_bytes(b"audio")
+
+    records = [
+        make_file_record(source)
+    ]
+
+    calls = []
+
+    def fake_assign(files: list[dict]) -> list[dict]:
+        calls.append("assign")
+
+        result = [
+            dict(item)
+            for item in files
+        ]
+
+        result[0]["session_id"] = "S999"
+
+        return result
+
+
+    def fake_analyse(files: list[dict]) -> list[dict]:
+        calls.append("analyse")
+
+        result = [
+            dict(item)
+            for item in files
+        ]
+
+        result[0]["bpm"] = 120.0
+
+        return result
+
+    def fake_persist(files: list[dict]) -> dict:
+        calls.append("persist")
+
+        assert files[0]["bpm"] == 120.0
+        assert files[0]["batch_session_id"] == "S999"
+
+        return {
+            "created_sessions": 1,
+            "created_samples": 1,
+            "existing_samples": 0,
+        }
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=fake_assign,
+        analyse=fake_analyse,
+        persist=fake_persist,
+        move=shutil.move,
+    )
+
+    run_ingest_workflow(
+        dependencies=dependencies,
+    )
+
+    assert calls == [
+        "assign",
+        "analyse",
+        "persist",
+    ]
+
+
+def test_persistence_disabled_does_not_move_file(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    source = inbox / "sample.mp3"
+    source.write_bytes(b"audio")
+
+    records = [
+        make_file_record(source)
+    ]
+
+    persist_called = False
+
+    def fake_persist(files: list[dict]) -> dict:
+        nonlocal persist_called
+
+        persist_called = True
+
+        return {}
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=identity,
+        analyse=identity,
+        persist=fake_persist,
+        move=shutil.move,
+    )
+
+    result = run_ingest_workflow(
+        persist=False,
+        dependencies=dependencies,
+    )
+
+    assert result.status == "completed"
+    assert source.exists()
+    assert persist_called is False
+    assert result.persistence is None
+    assert result.moved_files == []
+
+    assert list(
+        library.rglob("sample.mp3")
+    ) == []
+
+    assert result.warnings == [
+        "Persistence disabled; files were not moved.",
+    ]
+
+
+def test_persistence_failure_restores_source_file(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    source = inbox / "sample.mp3"
+    source.write_bytes(b"audio")
+
+    records = [
+        make_file_record(source)
+    ]
+
+    def failing_persist(
+        files: list[dict],
+    ) -> dict:
+        raise RuntimeError(
+            "database unavailable"
+        )
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=identity,
+        analyse=identity,
+        persist=failing_persist,
+        move=shutil.move,
+    )
+
+    with pytest.raises(
+        WorkflowError,
+        match="Persistence failed",
+    ):
+        run_ingest_workflow(
+            dependencies=dependencies,
+        )
+
+    assert source.exists()
+
+    assert list(
+        library.rglob("sample.mp3")
+    ) == []
+
+
+def test_move_failure_restores_completed_moves(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    first = inbox / "first.mp3"
+    second = inbox / "second.mp3"
+
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+
+    records = [
+        make_file_record(first),
+        make_file_record(second),
+    ]
+
+    forward_move_count = 0
+
+    def failing_second_forward_move(
+        source,
+        destination,
+    ):
+        nonlocal forward_move_count
+
+        source_path = Path(source)
+
+        if source_path.parent == inbox:
+            forward_move_count += 1
+
+            if forward_move_count == 2:
+                raise RuntimeError(
+                    "simulated move failure"
+                )
+
+        return shutil.move(
+            source,
+            destination,
+        )
+
+    persist_called = False
+
+    def fake_persist(files: list[dict]) -> dict:
+        nonlocal persist_called
+
+        persist_called = True
+
+        return {}
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=identity,
+        analyse=identity,
+        persist=fake_persist,
+        move=failing_second_forward_move,
+    )
+
+    with pytest.raises(
+        WorkflowError,
+        match="File movement failed",
+    ):
+        run_ingest_workflow(
+            dependencies=dependencies,
+        )
+
+    assert first.exists()
+    assert second.exists()
+    assert persist_called is False
+
+    assert list(
+        library.rglob("*.mp3")
+    ) == []
+
+
+def test_adds_stable_persistent_session_key(
+    tmp_path,
+):
+    first = tmp_path / "one.mp3"
+    second = tmp_path / "two.mp3"
+
+    records = [
+        make_file_record(
+            first,
+            session_id="S001",
+        ),
+        make_file_record(
+            second,
+            session_id="S001",
+        ),
+    ]
+
+    first_result = add_persistent_session_keys(
+        records
+    )
+
+    second_result = add_persistent_session_keys(
+        records
+    )
+
+    assert (
+        first_result[0]["session_id"]
+        == second_result[0]["session_id"]
+    )
+
+    assert (
+        first_result[0]["session_id"]
+        == first_result[1]["session_id"]
+    )
+
+    assert (
+        first_result[0]["batch_session_id"]
+        == "S001"
+    )
+
+    assert records[0]["session_id"] == "S001"
+
+
+def test_different_sessions_receive_different_keys(
+    tmp_path,
+):
+    first = tmp_path / "one.mp3"
+    second = tmp_path / "two.mp3"
+
+    records = [
+        make_file_record(
+            first,
+            session_id="S001",
+        ),
+        make_file_record(
+            second,
+            session_id="S002",
+        ),
+    ]
+
+    result = add_persistent_session_keys(
+        records
+    )
+
+    assert (
+        result[0]["session_id"]
+        != result[1]["session_id"]
+    )
+
+
+def test_destination_collision_is_renamed(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    source = inbox / "sample.mp3"
+    source.write_bytes(b"new")
+
+    records = add_persistent_session_keys(
+        [
+            make_file_record(source)
+        ]
+    )
+
+    first_plan = plan_storage_moves(
+        records,
+        library,
+    )
+
+    existing_destination = (
+        first_plan[0].destination
+    )
+
+    existing_destination.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    existing_destination.write_bytes(
+        b"existing"
+    )
+
+    second_plan = plan_storage_moves(
+        records,
+        library,
+    )
+
+    assert (
+        second_plan[0].destination.name
+        == "sample-2.mp3"
+    )
+
+    assert existing_destination.read_bytes() == (
+        b"existing"
+    )
+
+
+def test_plan_rejects_missing_source_file(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    missing = inbox / "missing.mp3"
+
+    records = add_persistent_session_keys(
+        [
+            make_file_record(missing)
+        ]
+    )
+
+    with pytest.raises(
+        FileNotFoundError,
+        match="Source audio file does not exist",
+    ):
+        plan_storage_moves(
+            records,
+            library,
+        )
+
+
+def test_explicit_inbox_and_library_override_config(
+    workflow_config,
+    tmp_path,
+):
+    configured_inbox, configured_library = (
+        workflow_config
+    )
+
+    alternative_inbox = (
+        tmp_path / "alternative-inbox"
+    )
+
+    alternative_library = (
+        tmp_path / "alternative-library"
+    )
+
+    alternative_inbox.mkdir()
+    alternative_library.mkdir()
+
+    source = alternative_inbox / "sample.mp3"
+    source.write_bytes(b"audio")
+
+    records = [
+        make_file_record(source)
+    ]
+
+    scanned_paths = []
+
+    def fake_scan(path):
+        scanned_paths.append(Path(path))
+
+        return records
+
+    dependencies = WorkflowDependencies(
+        scan=fake_scan,
+        assign_sessions=identity,
+        analyse=identity,
+        persist=lambda files: {
+            "created_sessions": 1,
+            "created_samples": 1,
+            "existing_samples": 0,
+        },
+        move=shutil.move,
+    )
+
+    result = run_ingest_workflow(
+        inbox=alternative_inbox,
+        library=alternative_library,
+        dependencies=dependencies,
+    )
+
+    assert scanned_paths == [
+        alternative_inbox.resolve()
+    ]
+
+    assert Path(
+        result.files[0]["path"]
+    ).is_relative_to(
+        alternative_library
+    )
+
+    assert list(
+        configured_inbox.iterdir()
+    ) == []
+
+    assert list(
+        configured_library.rglob("*.mp3")
+    ) == []
