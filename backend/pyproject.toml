@@ -13,6 +13,9 @@ dependencies = [
     "numpy",
     "sqlalchemy>=2.0",
     "alembic>=1.14",
+    "uvicorn",
+    "fastapi",
+    "httpx2"
 ]
 
 [project.optional-dependencies]

@@ -1,4 +1,6 @@
-from datetime import datetime, timedelta, timezone
+"""Tests for the Spare-side reconciliation job service."""
+
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -8,17 +10,18 @@ import app.database as database
 import app.reconciliation_jobs as jobs
 from app.database import Base, persist_ingest_batch
 from app.models import (
-    ReconciliationJob,
     ReconciliationProposal,
     Sample,
     Song,
 )
 from app.reconciliation_jobs import (
-    claim_reconciliation_job,
     complete_reconciliation_job,
     create_reconciliation_job,
     fail_reconciliation_job,
+    get_next_pending_job,
     get_reconciliation_job,
+    retry_reconciliation_job,
+    start_reconciliation_job,
 )
 
 
@@ -28,7 +31,9 @@ def test_database(tmp_path, monkeypatch):
 
     engine = create_engine(
         f"sqlite:///{database_path}",
-        connect_args={"check_same_thread": False},
+        connect_args={
+            "check_same_thread": False,
+        },
     )
 
     Base.metadata.create_all(engine)
@@ -89,7 +94,20 @@ def create_sample_in_database():
     )
 
 
-def valid_result(sample_id):
+def get_sample_id(
+    test_database,
+) -> int:
+    with test_database() as db:
+        sample = db.scalar(
+            select(Sample)
+        )
+
+        return sample.id
+
+
+def valid_result(
+    sample_id: int,
+) -> dict:
     return {
         "songs": [
             {
@@ -113,26 +131,29 @@ def valid_result(sample_id):
     }
 
 
-def test_create_job(test_database):
+def test_create_job(
+    test_database,
+):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(
-            select(Sample)
-        )
+    sample_id = get_sample_id(
+        test_database
+    )
 
     result = create_reconciliation_job(
-        [sample.id],
+        [sample_id],
         job_key="job-create",
     )
 
     assert result["job_key"] == "job-create"
     assert result["status"] == "pending"
     assert result["attempt_count"] == 0
+    assert result["started_at"] is None
+    assert result["completed_at"] is None
 
     assert result["payload"]["files"] == [
         {
-            "file_id": sample.id,
+            "file_id": sample_id,
             "session_id": "session-001",
             "filename": "sample.mp3",
         }
@@ -144,11 +165,11 @@ def test_job_contains_confirmed_songs(
 ):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(
-            select(Sample)
-        )
+    sample_id = get_sample_id(
+        test_database
+    )
 
+    with test_database() as db:
         confirmed = Song(
             title="Known Song",
             status="confirmed",
@@ -163,9 +184,10 @@ def test_job_contains_confirmed_songs(
             confirmed,
             provisional,
         ])
-        db.commit()
 
-        sample_id = sample.id
+        db.commit()
+        db.refresh(confirmed)
+
         confirmed_id = confirmed.id
 
     result = create_reconciliation_job(
@@ -173,7 +195,9 @@ def test_job_contains_confirmed_songs(
         job_key="job-songs",
     )
 
-    assert result["payload"]["existing_songs"] == [
+    assert result["payload"][
+        "existing_songs"
+    ] == [
         {
             "song_id": confirmed_id,
             "title": "Known Song",
@@ -194,41 +218,77 @@ def test_create_job_rejects_unknown_sample(
         )
 
 
-def test_claim_job(test_database):
+def test_get_next_pending_job(
+    test_database,
+):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(
-            select(Sample)
-        )
-        sample_id = sample.id
+    sample_id = get_sample_id(
+        test_database
+    )
 
     create_reconciliation_job(
         [sample_id],
-        job_key="job-claim",
+        job_key="job-pending",
     )
 
-    result = claim_reconciliation_job(
-        "m5-worker",
-    )
+    result = get_next_pending_job()
 
-    assert result["job_key"] == "job-claim"
-    assert result["status"] == "claimed"
-    assert result["claimed_by"] == "m5-worker"
-    assert result["attempt_count"] == 1
-    assert result["claimed_at"] is not None
-    assert result["lease_expires_at"] is not None
+    assert result is not None
+    assert result["job_key"] == "job-pending"
+    assert result["status"] == "pending"
 
 
-def test_claim_returns_none_when_queue_empty(
+def test_get_next_pending_returns_none_when_empty(
     test_database,
 ):
-    assert (
-        claim_reconciliation_job(
-            "m5-worker"
-        )
-        is None
+    assert get_next_pending_job() is None
+
+
+def test_start_job(
+    test_database,
+):
+    create_sample_in_database()
+
+    sample_id = get_sample_id(
+        test_database
     )
+
+    create_reconciliation_job(
+        [sample_id],
+        job_key="job-start",
+    )
+
+    result = start_reconciliation_job(
+        "job-start"
+    )
+
+    assert result["status"] == "processing"
+    assert result["attempt_count"] == 1
+    assert result["started_at"] is not None
+    assert result["completed_at"] is None
+    assert result["last_error"] is None
+
+
+def test_processing_job_is_not_pending(
+    test_database,
+):
+    create_sample_in_database()
+
+    sample_id = get_sample_id(
+        test_database
+    )
+
+    create_reconciliation_job(
+        [sample_id],
+        job_key="job-processing",
+    )
+
+    start_reconciliation_job(
+        "job-processing"
+    )
+
+    assert get_next_pending_job() is None
 
 
 def test_complete_job_creates_proposal(
@@ -236,24 +296,21 @@ def test_complete_job_creates_proposal(
 ):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(
-            select(Sample)
-        )
-        sample_id = sample.id
+    sample_id = get_sample_id(
+        test_database
+    )
 
     create_reconciliation_job(
         [sample_id],
         job_key="job-complete",
     )
 
-    claim_reconciliation_job(
-        "m5-worker"
+    start_reconciliation_job(
+        "job-complete"
     )
 
     result = complete_reconciliation_job(
         "job-complete",
-        "m5-worker",
         valid_result(sample_id),
     )
 
@@ -281,152 +338,235 @@ def test_complete_job_creates_proposal(
         assert proposal.purpose == ["chorus"]
         assert proposal.review_status == "pending"
 
-        # Reconciliation remains a proposal only.
+        # Reconciliation remains only a proposal.
         assert sample.song_id is None
 
 
-def test_wrong_worker_cannot_complete_job(
+def test_completed_job_records_raw_result(
     test_database,
 ):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(select(Sample))
-        sample_id = sample.id
+    sample_id = get_sample_id(
+        test_database
+    )
 
     create_reconciliation_job(
         [sample_id],
-        job_key="job-owner",
+        job_key="job-result",
     )
 
-    claim_reconciliation_job(
-        "m5-worker"
+    start_reconciliation_job(
+        "job-result"
+    )
+
+    result = valid_result(
+        sample_id
+    )
+
+    complete_reconciliation_job(
+        "job-result",
+        result,
+    )
+
+    stored = get_reconciliation_job(
+        "job-result"
+    )
+
+    assert stored["status"] == "completed"
+    assert stored["raw_result"] == result
+    assert stored["completed_at"] is not None
+
+
+def test_pending_job_cannot_be_completed(
+    test_database,
+):
+    create_sample_in_database()
+
+    sample_id = get_sample_id(
+        test_database
+    )
+
+    create_reconciliation_job(
+        [sample_id],
+        job_key="job-not-started",
     )
 
     with pytest.raises(
         ValueError,
-        match="another worker",
+        match="processing job",
     ):
         complete_reconciliation_job(
-            "job-owner",
-            "other-worker",
+            "job-not-started",
             valid_result(sample_id),
         )
 
 
-def test_failure_returns_job_to_pending(
+def test_processing_job_can_fail(
     test_database,
 ):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(select(Sample))
-        sample_id = sample.id
-
-    create_reconciliation_job(
-        [sample_id],
-        job_key="job-retry",
+    sample_id = get_sample_id(
+        test_database
     )
-
-    claim_reconciliation_job(
-        "m5-worker"
-    )
-
-    result = fail_reconciliation_job(
-        "job-retry",
-        "m5-worker",
-        "Ollama unavailable",
-        retry=True,
-    )
-
-    assert result["status"] == "pending"
-    assert result["attempt_count"] == 1
-    assert result["last_error"] == (
-        "Ollama unavailable"
-    )
-    assert result["claimed_by"] is None
-
-
-def test_failure_marks_job_failed_at_max_attempts(
-    test_database,
-):
-    create_sample_in_database()
-
-    with test_database() as db:
-        sample = db.scalar(select(Sample))
-        sample_id = sample.id
 
     create_reconciliation_job(
         [sample_id],
         job_key="job-fail",
     )
 
-    claim_reconciliation_job(
-        "m5-worker",
-        max_attempts=1,
+    start_reconciliation_job(
+        "job-fail"
     )
 
     result = fail_reconciliation_job(
         "job-fail",
-        "m5-worker",
-        "Permanent failure",
-        retry=True,
-        max_attempts=1,
+        "LM Studio unavailable",
     )
 
     assert result["status"] == "failed"
     assert result["attempt_count"] == 1
+    assert result["last_error"] == (
+        "LM Studio unavailable"
+    )
+    assert result["completed_at"] is not None
 
 
-def test_expired_job_can_be_claimed_again(
+def test_pending_job_cannot_fail(
     test_database,
 ):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(select(Sample))
-        sample_id = sample.id
+    sample_id = get_sample_id(
+        test_database
+    )
 
     create_reconciliation_job(
         [sample_id],
-        job_key="job-expired",
+        job_key="job-not-processing",
     )
 
-    claim_reconciliation_job(
-        "worker-one"
-    )
-
-    with test_database() as db:
-        job = db.scalar(
-            select(ReconciliationJob).where(
-                ReconciliationJob.job_key
-                == "job-expired"
-            )
+    with pytest.raises(
+        ValueError,
+        match="processing job",
+    ):
+        fail_reconciliation_job(
+            "job-not-processing",
+            "failure",
         )
 
-        job.lease_expires_at = (
-            datetime.now(timezone.utc)
-            - timedelta(minutes=1)
-        )
 
-        db.commit()
-
-    result = claim_reconciliation_job(
-        "worker-two"
-    )
-
-    assert result["job_key"] == "job-expired"
-    assert result["status"] == "claimed"
-    assert result["claimed_by"] == "worker-two"
-    assert result["attempt_count"] == 2
-
-
-def test_get_job(test_database):
+def test_failed_job_can_be_retried(
+    test_database,
+):
     create_sample_in_database()
 
-    with test_database() as db:
-        sample = db.scalar(select(Sample))
-        sample_id = sample.id
+    sample_id = get_sample_id(
+        test_database
+    )
+
+    create_reconciliation_job(
+        [sample_id],
+        job_key="job-retry",
+    )
+
+    start_reconciliation_job(
+        "job-retry"
+    )
+
+    fail_reconciliation_job(
+        "job-retry",
+        "Temporary failure",
+    )
+
+    result = retry_reconciliation_job(
+        "job-retry"
+    )
+
+    assert result["status"] == "pending"
+    assert result["attempt_count"] == 1
+    assert result["started_at"] is None
+    assert result["completed_at"] is None
+    assert result["last_error"] is None
+
+
+def test_retried_job_increments_attempt_again(
+    test_database,
+):
+    create_sample_in_database()
+
+    sample_id = get_sample_id(
+        test_database
+    )
+
+    create_reconciliation_job(
+        [sample_id],
+        job_key="job-attempts",
+    )
+
+    first = start_reconciliation_job(
+        "job-attempts"
+    )
+
+    assert first["attempt_count"] == 1
+
+    fail_reconciliation_job(
+        "job-attempts",
+        "Temporary failure",
+    )
+
+    retry_reconciliation_job(
+        "job-attempts"
+    )
+
+    second = start_reconciliation_job(
+        "job-attempts"
+    )
+
+    assert second["attempt_count"] == 2
+
+
+def test_completed_job_cannot_be_retried(
+    test_database,
+):
+    create_sample_in_database()
+
+    sample_id = get_sample_id(
+        test_database
+    )
+
+    create_reconciliation_job(
+        [sample_id],
+        job_key="job-done",
+    )
+
+    start_reconciliation_job(
+        "job-done"
+    )
+
+    complete_reconciliation_job(
+        "job-done",
+        valid_result(sample_id),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="failed job",
+    ):
+        retry_reconciliation_job(
+            "job-done"
+        )
+
+
+def test_get_job(
+    test_database,
+):
+    create_sample_in_database()
+
+    sample_id = get_sample_id(
+        test_database
+    )
 
     create_reconciliation_job(
         [sample_id],
@@ -437,6 +577,7 @@ def test_get_job(test_database):
         "job-get"
     )
 
+    assert result is not None
     assert result["job_key"] == "job-get"
     assert result["status"] == "pending"
 

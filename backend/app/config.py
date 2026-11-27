@@ -37,23 +37,27 @@ def load_config(
 def _validate_config(config: dict) -> None:
     """Validate required configuration values."""
 
-    ollama = config.get("ollama")
+    ai = config.get("ai")
 
-    if not isinstance(ollama, dict):
+    if not isinstance(ai, dict):
         raise ValueError(
-            "Missing [ollama] configuration section"
+            "Missing [ai] configuration section"
         )
 
-    if not ollama.get("url"):
+    if not ai.get("url"):
         raise ValueError(
-            "Missing ollama.url configuration value"
+            "Missing ai.url configuration value"
         )
 
-    if not ollama.get("model"):
+    if not ai.get("model"):
         raise ValueError(
-            "Missing ollama.model configuration value"
+            "Missing ai.model configuration value"
         )
 
+    if ai.get("provider") != "openai-compatible":
+        raise ValueError(
+            "ai.provider must be openai-compatible"
+        )
     reconciliation = config.get("reconciliation")
 
     if not isinstance(reconciliation, dict):

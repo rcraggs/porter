@@ -1,12 +1,5 @@
 # Application configuration for music-samples
 
-[ollama]
-url = "http://localhost:11434"
-model = "qwen3.5:9b"
-
-[reconciliation]
-temperature = 0.1
-
 [database]
 url = "sqlite:///music_samples.db"
 
@@ -16,3 +9,11 @@ library = "/path/to/permanent/library"
 
 [workflow]
 reconcile = true
+
+[ai]
+url = "http://..."
+model = "..."
+provider = "openai-compatible"
+
+[reconciliation]
+temperature = 0.1

@@ -193,7 +193,7 @@ class Sample(Base):
 
 
 class ReconciliationJob(Base):
-    """An asynchronous reconciliation job sent to the M5 worker."""
+    """An asynchronous reconciliation job processed by Spare."""
 
     __tablename__ = "reconciliation_jobs"
 
@@ -238,23 +238,13 @@ class ReconciliationJob(Base):
         default=0,
     )
 
-    claimed_by: Mapped[str | None] = mapped_column(
-        String,
-        nullable=True,
-    )
-
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
     )
 
-    claimed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
-
-    lease_expires_at: Mapped[datetime | None] = mapped_column(
+    started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
@@ -275,8 +265,7 @@ class ReconciliationJob(Base):
         back_populates="job",
         cascade="all, delete-orphan",
     )
-
-
+    
 class ReconciliationProposal(Base):
     """A proposed classification for one sample."""
 

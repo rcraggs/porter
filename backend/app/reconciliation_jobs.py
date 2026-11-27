@@ -1,6 +1,6 @@
 """Spare-side reconciliation job queue service."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import delete, select
@@ -19,10 +19,6 @@ from app.reconcile import (
 )
 
 
-DEFAULT_LEASE_MINUTES = 15
-DEFAULT_MAX_ATTEMPTS = 3
-
-
 def _utc_now() -> datetime:
     """Return the current UTC time."""
 
@@ -34,11 +30,7 @@ def create_reconciliation_job(
     *,
     job_key: str | None = None,
 ) -> dict:
-    """Create a pending reconciliation job.
-
-    The payload contains unmatched sample details and all confirmed
-    songs currently available for matching.
-    """
+    """Create a pending reconciliation job."""
 
     if not sample_ids:
         raise ValueError(
@@ -93,7 +85,7 @@ def create_reconciliation_job(
                 }
             )
 
-        songs = db.scalars(
+        confirmed_songs = db.scalars(
             select(Song)
             .where(Song.status == "confirmed")
             .order_by(Song.id)
@@ -104,7 +96,7 @@ def create_reconciliation_job(
                 "id": song.id,
                 "title": song.title,
             }
-            for song in songs
+            for song in confirmed_songs
         ]
 
         payload = build_reconciliation_payload(
@@ -143,128 +135,63 @@ def create_reconciliation_job(
         db.commit()
         db.refresh(job)
 
-        return _job_to_dict(
-            job
+        return _job_to_dict(job)
+
+
+def get_next_pending_job() -> dict | None:
+    """Return the oldest pending job without changing it."""
+
+    with SessionLocal() as db:
+        job = db.scalar(
+            select(ReconciliationJob)
+            .where(
+                ReconciliationJob.status
+                == "pending"
+            )
+            .order_by(
+                ReconciliationJob.created_at,
+                ReconciliationJob.id,
+            )
+            .limit(1)
         )
 
+        if job is None:
+            return None
 
-def claim_reconciliation_job(
-    worker_id: str,
-    *,
-    lease_minutes: int = DEFAULT_LEASE_MINUTES,
-    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
-) -> dict | None:
-    """Claim the oldest available reconciliation job.
+        return _job_to_dict(job)
 
-    Expired claims are made available for retry. Returns ``None`` when
-    no job is available.
-    """
 
-    if not worker_id.strip():
-        raise ValueError(
-            "worker_id must not be empty"
-        )
-
-    if lease_minutes <= 0:
-        raise ValueError(
-            "lease_minutes must be greater than zero"
-        )
-
-    if max_attempts <= 0:
-        raise ValueError(
-            "max_attempts must be greater than zero"
-        )
-
-    now = _utc_now()
-    lease_expires_at = now + timedelta(
-        minutes=lease_minutes
-    )
+def start_reconciliation_job(
+    job_key: str,
+) -> dict:
+    """Mark a pending or failed job as processing."""
 
     with SessionLocal() as db:
         try:
-            claimed_jobs = db.scalars(
-                select(ReconciliationJob).where(
-                    ReconciliationJob.status == "claimed"
-                )
-            ).all()
-
-            for expired_job in claimed_jobs:
-                if (
-                    expired_job.lease_expires_at is None
-                    or _as_utc(
-                        expired_job.lease_expires_at
-                    ) > now
-                ):
-                    continue
-
-                if (
-                    expired_job.attempt_count
-                    >= max_attempts
-                ):
-                    expired_job.status = "failed"
-                    expired_job.last_error = (
-                        "Maximum attempts reached after "
-                        "worker lease expired"
-                    )
-                else:
-                    expired_job.status = "pending"
-
-                expired_job.claimed_by = None
-                expired_job.claimed_at = None
-                expired_job.lease_expires_at = None
-                        
-            # Make expired-job state changes visible to the
-            # following pending-job query.
-            db.flush()
-
-            job = db.scalar(
-                select(ReconciliationJob)
-                .where(
-                    ReconciliationJob.status == "pending",
-                    ReconciliationJob.attempt_count < max_attempts,
-                )
-                .order_by(
-                    ReconciliationJob.created_at,
-                    ReconciliationJob.id,
-                )
-                .limit(1)
-            )
-                
-
-            job = db.scalar(
-                select(ReconciliationJob)
-                .where(
-                    ReconciliationJob.status
-                    == "pending",
-                    ReconciliationJob.attempt_count
-                    < max_attempts,
-                )
-                .order_by(
-                    ReconciliationJob.created_at,
-                    ReconciliationJob.id,
-                )
-                .limit(1)
+            job = _get_job_or_raise(
+                db,
+                job_key,
             )
 
-            if job is None:
-                db.commit()
-                return None
+            if job.status not in {
+                "pending",
+                "failed",
+            }:
+                raise ValueError(
+                    "Only pending or failed jobs "
+                    "can be started"
+                )
 
-            job.status = "claimed"
-            job.claimed_by = worker_id
-            job.claimed_at = now
-            job.lease_expires_at = (
-                lease_expires_at
-            )
+            job.status = "processing"
+            job.started_at = _utc_now()
+            job.completed_at = None
             job.attempt_count += 1
             job.last_error = None
 
             db.commit()
             db.refresh(job)
 
-            return _job_to_dict(
-                job
-            )
+            return _job_to_dict(job)
 
         except Exception:
             db.rollback()
@@ -273,32 +200,21 @@ def claim_reconciliation_job(
 
 def complete_reconciliation_job(
     job_key: str,
-    worker_id: str,
     result: dict,
 ) -> dict:
-    """Validate a worker result and persist reviewable proposals."""
-
-    now = _utc_now()
+    """Validate a result and persist reviewable proposals."""
 
     with SessionLocal() as db:
         try:
-            job = db.scalar(
-                select(ReconciliationJob).where(
-                    ReconciliationJob.job_key
-                    == job_key
-                )
+            job = _get_job_or_raise(
+                db,
+                job_key,
             )
 
-            if job is None:
+            if job.status != "processing":
                 raise ValueError(
-                    f"Unknown reconciliation job: {job_key}"
+                    "Only a processing job can be completed"
                 )
-
-            _validate_claimed_job(
-                job,
-                worker_id,
-                now,
-            )
 
             validated_result = (
                 validate_reconciliation_result(
@@ -351,13 +267,11 @@ def complete_reconciliation_job(
 
             job.status = "completed"
             job.raw_result = validated_result
-            job.completed_at = now
-            job.claimed_by = None
-            job.claimed_at = None
-            job.lease_expires_at = None
+            job.completed_at = _utc_now()
             job.last_error = None
 
             db.commit()
+            db.refresh(job)
 
             return {
                 "job_key": job.job_key,
@@ -374,13 +288,9 @@ def complete_reconciliation_job(
 
 def fail_reconciliation_job(
     job_key: str,
-    worker_id: str,
     error: str,
-    *,
-    retry: bool = True,
-    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
 ) -> dict:
-    """Record a worker failure and optionally return the job to pending."""
+    """Mark a processing job as failed."""
 
     if not error.strip():
         raise ValueError(
@@ -389,51 +299,56 @@ def fail_reconciliation_job(
 
     with SessionLocal() as db:
         try:
-            job = db.scalar(
-                select(ReconciliationJob).where(
-                    ReconciliationJob.job_key
-                    == job_key
-                )
+            job = _get_job_or_raise(
+                db,
+                job_key,
             )
 
-            if job is None:
+            if job.status != "processing":
                 raise ValueError(
-                    f"Unknown reconciliation job: {job_key}"
+                    "Only a processing job can be failed"
                 )
 
-            if job.status != "claimed":
-                raise ValueError(
-                    "Only a claimed job can be failed"
-                )
-
-            if job.claimed_by != worker_id:
-                raise ValueError(
-                    "Job is claimed by another worker"
-                )
-
-            should_retry = (
-                retry
-                and job.attempt_count
-                < max_attempts
-            )
-
-            job.status = (
-                "pending"
-                if should_retry
-                else "failed"
-            )
-
+            job.status = "failed"
             job.last_error = error
-            job.claimed_by = None
-            job.claimed_at = None
-            job.lease_expires_at = None
+            job.completed_at = _utc_now()
 
             db.commit()
             db.refresh(job)
 
-            return _job_to_dict(
-                job
+            return _job_to_dict(job)
+
+        except Exception:
+            db.rollback()
+            raise
+
+
+def retry_reconciliation_job(
+    job_key: str,
+) -> dict:
+    """Return a failed job to pending."""
+
+    with SessionLocal() as db:
+        try:
+            job = _get_job_or_raise(
+                db,
+                job_key,
             )
+
+            if job.status != "failed":
+                raise ValueError(
+                    "Only a failed job can be retried"
+                )
+
+            job.status = "pending"
+            job.started_at = None
+            job.completed_at = None
+            job.last_error = None
+
+            db.commit()
+            db.refresh(job)
+
+            return _job_to_dict(job)
 
         except Exception:
             db.rollback()
@@ -456,49 +371,34 @@ def get_reconciliation_job(
         if job is None:
             return None
 
-        return _job_to_dict(
-            job
+        return _job_to_dict(job)
+
+
+def _get_job_or_raise(
+    db,
+    job_key: str,
+) -> ReconciliationJob:
+    """Return a job or raise a clear error."""
+
+    job = db.scalar(
+        select(ReconciliationJob).where(
+            ReconciliationJob.job_key
+            == job_key
         )
+    )
 
-
-def _as_utc(value: datetime) -> datetime:
-    """Treat database timestamps consistently as UTC."""
-
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-
-    return value.astimezone(timezone.utc)
-
-def _validate_claimed_job(
-    job: ReconciliationJob,
-    worker_id: str,
-    now: datetime,
-) -> None:
-    """Check that a worker may complete a claimed job."""
-
-    if job.status != "claimed":
+    if job is None:
         raise ValueError(
-            "Only a claimed job can be completed"
+            f"Unknown reconciliation job: {job_key}"
         )
 
-    if job.claimed_by != worker_id:
-        raise ValueError(
-            "Job is claimed by another worker"
-        )
-
-    if (
-        job.lease_expires_at is not None
-        and _as_utc(job.lease_expires_at) < now
-    ):
-        raise ValueError(
-            "The job lease has expired"
-        )
+    return job
 
 
 def _job_to_dict(
     job: ReconciliationJob,
 ) -> dict:
-    """Convert a job model into the worker-facing contract."""
+    """Convert a job into the application-facing contract."""
 
     return {
         "job_key": job.job_key,
@@ -507,13 +407,10 @@ def _job_to_dict(
         ),
         "status": job.status,
         "payload": job.payload,
+        "raw_result": job.raw_result,
         "attempt_count": job.attempt_count,
-        "claimed_by": job.claimed_by,
         "created_at": job.created_at,
-        "claimed_at": job.claimed_at,
-        "lease_expires_at": (
-            job.lease_expires_at
-        ),
+        "started_at": job.started_at,
         "completed_at": job.completed_at,
         "last_error": job.last_error,
     }

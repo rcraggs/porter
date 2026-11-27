@@ -339,7 +339,9 @@ def test_reconciliation_job_defaults(
         assert job.protocol_version == "1"
         assert job.attempt_count == 0
         assert job.raw_result is None
-        assert job.claimed_by is None
+        assert job.started_at is None
+        assert job.completed_at is None
+        assert job.last_error is None
         assert job.created_at is not None
 
 
