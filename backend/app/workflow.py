@@ -13,6 +13,7 @@ from app.config import load_config
 from app.database import persist_ingest_batch
 from app.ingest import assign_sessions, scan_directory
 
+
 class WorkflowError(RuntimeError):
     """Base exception for ingest workflow failures."""
 
@@ -25,35 +26,12 @@ class WorkflowRollbackError(WorkflowError):
 class WorkflowDependencies:
     """Replaceable workflow operations for testing."""
 
-    scan: Callable[
-        [str | Path],
-        list[dict],
-    ] = scan_directory
-
-    assign_sessions: Callable[
-        [list[dict]],
-        list[dict],
-    ] = assign_sessions
-
-    analyse: Callable[
-        [list[dict]],
-        list[dict],
-    ] = analyse_bpm_batch
-
-    persist: Callable[
-        [list[dict]],
-        dict,
-    ] = persist_ingest_batch
-
-    move: Callable[
-        [str | Path, str | Path],
-        Any,
-    ] = shutil.move
-
-    copy: Callable[
-        [str | Path, str | Path],
-        Any,
-    ] = shutil.copy2
+    scan: Callable[[str | Path], list[dict]] = scan_directory
+    assign_sessions: Callable[[list[dict]], list[dict]] = assign_sessions
+    analyse: Callable[[list[dict]], list[dict]] = analyse_bpm_batch
+    persist: Callable[[list[dict]], dict] = persist_ingest_batch
+    move: Callable[[str | Path, str | Path], Any] = shutil.move
+    copy: Callable[[str | Path, str | Path], Any] = shutil.copy2
 
 
 @dataclass
@@ -71,42 +49,26 @@ class WorkflowResult:
     """Result returned by an ingest workflow run."""
 
     status: str
-    files: list[dict] = field(
-        default_factory=list
-    )
+    files: list[dict] = field(default_factory=list)
     persistence: dict | None = None
-    moved_files: list[MoveRecord] = field(
-        default_factory=list
-    )
-    warnings: list[str] = field(
-        default_factory=list
-    )
+    moved_files: list[MoveRecord] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
 
-def _normalise_datetime(
-    value: datetime,
-) -> datetime:
+def _normalise_datetime(value: datetime) -> datetime:
     """Return a timezone-aware UTC datetime."""
 
     if value.tzinfo is None:
-        value = value.replace(
-            tzinfo=timezone.utc
-        )
+        value = value.replace(tzinfo=timezone.utc)
 
-    return value.astimezone(
-        timezone.utc
-    )
+    return value.astimezone(timezone.utc)
 
 
-def _make_session_key(
-    session_files: list[dict],
-) -> str:
+def _make_session_key(session_files: list[dict]) -> str:
     """Create a stable persistent session identifier."""
 
     started_at = min(
-        _normalise_datetime(
-            item["created_at"]
-        )
+        _normalise_datetime(item["created_at"])
         for item in session_files
     )
 
@@ -124,16 +86,12 @@ def _make_session_key(
         session_members.encode("utf-8")
     ).hexdigest()[:8]
 
-    timestamp = started_at.strftime(
-        "%Y%m%dT%H%M%SZ"
-    )
+    timestamp = started_at.strftime("%Y%m%dT%H%M%SZ")
 
     return f"{timestamp}-{session_hash}"
 
 
-def add_persistent_session_keys(
-    files: list[dict],
-) -> list[dict]:
+def add_persistent_session_keys(files: list[dict]) -> list[dict]:
     """Replace batch-local session IDs with persistent keys.
 
     The original session identifier remains available as
@@ -143,54 +101,30 @@ def add_persistent_session_keys(
     grouped: dict[str, list[dict]] = {}
 
     for item in files:
-        batch_session_id = item[
-            "session_id"
-        ]
-
-        grouped.setdefault(
-            batch_session_id,
-            [],
-        ).append(item)
+        batch_session_id = item["session_id"]
+        grouped.setdefault(batch_session_id, []).append(item)
 
     session_keys = {
-        batch_session_id: _make_session_key(
-            session_files
-        )
-        for batch_session_id, session_files
-        in grouped.items()
+        batch_session_id: _make_session_key(session_files)
+        for batch_session_id, session_files in grouped.items()
     }
 
     result = []
 
     for item in files:
         enriched = dict(item)
-
-        batch_session_id = item[
-            "session_id"
-        ]
-
-        enriched["batch_session_id"] = (
-            batch_session_id
-        )
-
-        enriched["session_id"] = (
-            session_keys[batch_session_id]
-        )
-
+        batch_session_id = item["session_id"]
+        enriched["batch_session_id"] = batch_session_id
+        enriched["session_id"] = session_keys[batch_session_id]
         result.append(enriched)
 
     return result
 
 
-def _destination_directory(
-    library: Path,
-    item: dict,
-) -> Path:
+def _destination_directory(library: Path, item: dict) -> Path:
     """Return the permanent directory for a sample."""
 
-    created_at = _normalise_datetime(
-        item["created_at"]
-    )
+    created_at = _normalise_datetime(item["created_at"])
 
     return (
         library
@@ -206,10 +140,7 @@ def _available_destination(
 ) -> Path:
     """Return a destination that will not overwrite a file."""
 
-    if (
-        destination not in reserved
-        and not destination.exists()
-    ):
+    if destination not in reserved and not destination.exists():
         return destination
 
     stem = destination.stem
@@ -221,10 +152,7 @@ def _available_destination(
             f"{stem}-{number}{suffix}"
         )
 
-        if (
-            candidate not in reserved
-            and not candidate.exists()
-        ):
+        if candidate not in reserved and not candidate.exists():
             return candidate
 
         number += 1
@@ -236,24 +164,12 @@ def plan_storage_moves(
 ) -> list[MoveRecord]:
     """Plan permanent storage paths without moving files."""
 
-    library_path = (
-        Path(library)
-        .expanduser()
-        .resolve()
-    )
-
+    library_path = Path(library).expanduser().resolve()
     reserved: set[Path] = set()
     move_plan = []
 
-    for file_id, item in enumerate(
-        files,
-        start=1,
-    ):
-        source = (
-            Path(item["path"])
-            .expanduser()
-            .resolve()
-        )
+    for file_id, item in enumerate(files, start=1):
+        source = Path(item["path"]).expanduser().resolve()
 
         if not source.exists():
             raise FileNotFoundError(
@@ -290,10 +206,7 @@ def plan_storage_moves(
 
 def rollback_moves(
     move_plan: list[MoveRecord],
-    move: Callable[
-        [str | Path, str | Path],
-        Any,
-    ] = shutil.move,
+    move: Callable[[str | Path, str | Path], Any] = shutil.move,
 ) -> list[str]:
     """Restore completed moves in reverse order."""
 
@@ -309,18 +222,32 @@ def rollback_moves(
                 exist_ok=True,
             )
 
-            move(
-                record.destination,
-                record.source,
-            )
-
+            move(record.destination, record.source)
             record.completed = False
-
         except Exception as exc:
             errors.append(
-                f"{record.destination} -> "
-                f"{record.source}: {exc}"
+                f"{record.destination} -> {record.source}: {exc}"
             )
+
+    return errors
+
+
+def rollback_copies(
+    move_plan: list[MoveRecord],
+) -> list[str]:
+    """Delete completed destination copies in reverse order."""
+
+    errors = []
+
+    for record in reversed(move_plan):
+        if not record.completed:
+            continue
+
+        try:
+            record.destination.unlink()
+            record.completed = False
+        except Exception as exc:
+            errors.append(f"{record.destination}: {exc}")
 
     return errors
 
@@ -328,18 +255,13 @@ def rollback_moves(
 def execute_move_plan(
     files: list[dict],
     move_plan: list[MoveRecord],
-    move: Callable[
-        [str | Path, str | Path],
-        Any,
-    ] = shutil.move,
-) -> list:
+    move: Callable[[str | Path, str | Path], Any] = shutil.move,
+    *,
+    keep_source: bool = False,
+) -> list[dict]:
+    """Transfer files and update their paths in memory."""
 
-    """Move files and update their paths in memory."""
-
-    result = [
-        dict(item)
-        for item in files
-    ]
+    result = [dict(item) for item in files]
 
     try:
         for record in move_plan:
@@ -348,39 +270,34 @@ def execute_move_plan(
                 exist_ok=True,
             )
 
-            move(
-                record.source,
-                record.destination,
-            )
-
+            move(record.source, record.destination)
             record.completed = True
 
-            item = result[
-                record.file_id - 1
-            ]
-
-            item["source_path"] = str(
-                record.source
-            )
-
-            item["path"] = str(
-                record.destination
-            )
+            item = result[record.file_id - 1]
+            item["source_path"] = str(record.source)
+            item["path"] = str(record.destination)
 
     except Exception as exc:
-        rollback_errors = rollback_moves(
-            move_plan,
-            move=move,
-        )
-
-        if rollback_errors:
-            details = "; ".join(
-                rollback_errors
+        if keep_source:
+            rollback_errors = rollback_copies(move_plan)
+        else:
+            rollback_errors = rollback_moves(
+                move_plan,
+                move=move,
             )
 
+        if rollback_errors:
+            details = "; ".join(rollback_errors)
+
             raise WorkflowRollbackError(
-                "File movement failed and rollback "
+                "File transfer failed and rollback "
                 f"was incomplete: {details}"
+            ) from exc
+
+        if keep_source:
+            raise WorkflowError(
+                "File copying failed; completed copies "
+                "were removed and source files remain"
             ) from exc
 
         raise WorkflowError(
@@ -406,21 +323,14 @@ def run_ingest_workflow(
     """
 
     config = load_config()
-
-    storage_config = config[
-        "storage"
-    ]
+    storage_config = config["storage"]
 
     inbox_path = Path(
-        inbox
-        if inbox is not None
-        else storage_config["inbox"]
+        inbox if inbox is not None else storage_config["inbox"]
     ).expanduser().resolve()
 
     library_path = Path(
-        library
-        if library is not None
-        else storage_config["library"]
+        library if library is not None else storage_config["library"]
     ).expanduser().resolve()
 
     deps = (
@@ -429,28 +339,14 @@ def run_ingest_workflow(
         else WorkflowDependencies()
     )
 
-    files = deps.scan(
-        inbox_path
-    )
+    files = deps.scan(inbox_path)
 
     if not files:
-        return WorkflowResult(
-            status="no_files",
-        )
+        return WorkflowResult(status="no_files")
 
-    files = deps.assign_sessions(
-        files
-    )
-
-    files = deps.analyse(
-        files
-    )
-
-    persistent_files = (
-        add_persistent_session_keys(
-            files
-        )
-    )
+    files = deps.assign_sessions(files)
+    files = deps.analyse(files)
+    persistent_files = add_persistent_session_keys(files)
 
     if not persist:
         return WorkflowResult(
@@ -466,38 +362,20 @@ def run_ingest_workflow(
         library_path,
     )
 
-    file_operation = (
-        deps.copy
-        if keep_source
-        else deps.move
-    )
+    file_operation = deps.copy if keep_source else deps.move
 
     moved_files = execute_move_plan(
         persistent_files,
         move_plan,
         move=file_operation,
+        keep_source=keep_source,
     )
 
     try:
-        persistence_result = deps.persist(
-            moved_files
-        )
-
+        persistence_result = deps.persist(moved_files)
     except Exception as exc:
         if keep_source:
-            rollback_errors = []
-
-            for record in reversed(move_plan):
-                if not record.completed:
-                    continue
-
-                try:
-                    record.destination.unlink()
-                    record.completed = False
-                except Exception as rollback_exc:
-                    rollback_errors.append(
-                        f"{record.destination}: {rollback_exc}"
-                    )
+            rollback_errors = rollback_copies(move_plan)
         else:
             rollback_errors = rollback_moves(
                 move_plan,
@@ -521,12 +399,21 @@ def run_ingest_workflow(
         raise WorkflowError(
             "Persistence failed; moved files were restored"
         ) from exc
-        
+
+    warnings = []
+
+    if keep_source:
+        warnings.append(
+            "Source files were copied, not moved; "
+            "they remain in the inbox."
+        )
+
     return WorkflowResult(
         status="completed",
         files=moved_files,
         persistence=persistence_result,
         moved_files=move_plan,
+        warnings=warnings,
     )
 
 

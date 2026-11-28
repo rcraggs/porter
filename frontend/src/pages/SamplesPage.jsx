@@ -85,7 +85,7 @@ export default function SamplesPage() {
 
         if (!optionsResponse.ok) {
           throw new Error(
-            `Failed to load metadata options (${optionsResponse.status})`
+            `Failed to load tag categories (${optionsResponse.status})`
           );
         }
 
@@ -466,20 +466,6 @@ export default function SamplesPage() {
         py={{ base: "md", sm: "xl" }}
       >
         <Stack gap="lg">
-          <Group justify="space-between" align="center">
-            <Title order={1}>Samples</Title>
-
-            <Badge
-              size="lg"
-              variant="light"
-              color="blue"
-            >
-              {samples.length}{" "}
-              {samples.length === 1
-                ? "sample"
-                : "samples"}
-            </Badge>
-          </Group>
 
           {error && (
             <Alert

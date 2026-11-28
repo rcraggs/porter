@@ -608,3 +608,61 @@ def test_explicit_inbox_and_library_override_config(
     assert list(
         configured_library.rglob("*.mp3")
     ) == []
+
+
+def test_keep_source_copy_failure_removes_completed_copies(
+    workflow_config,
+):
+    inbox, library = workflow_config
+
+    first = inbox / "first.mp3"
+    second = inbox / "second.mp3"
+
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+
+    records = [
+        make_file_record(first),
+        make_file_record(second),
+    ]
+
+    copy_count = 0
+
+    def failing_second_copy(
+        source,
+        destination,
+    ):
+        nonlocal copy_count
+
+        copy_count += 1
+
+        if copy_count == 2:
+            raise RuntimeError(
+                "simulated copy failure"
+            )
+
+        return shutil.copy2(
+            source,
+            destination,
+        )
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=identity,
+        analyse=identity,
+        persist=lambda files: {},
+        copy=failing_second_copy,
+    )
+
+    with pytest.raises(
+        WorkflowError,
+        match="File copying failed",
+    ):
+        run_ingest_workflow(
+            keep_source=True,
+            dependencies=dependencies,
+        )
+
+    assert first.exists()
+    assert second.exists()
+    assert list(library.rglob("*.mp3")) == []
