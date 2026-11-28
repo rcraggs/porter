@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -77,6 +79,45 @@ class Song(Base):
         back_populates="proposed_song",
     )
 
+class MetadataOption(Base):
+    """An allowed value for an editable sample metadata field."""
+
+    __tablename__ = "metadata_options"
+    __table_args__ = (
+        UniqueConstraint(
+            "category",
+            "value",
+            name="uq_metadata_option_category_value",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    category: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+        index=True,
+    )
+
+    value: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+    )
+
+    sort_order: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+
+    active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
 
 class Sample(Base):
     """An individual audio recording."""
@@ -265,7 +306,7 @@ class ReconciliationJob(Base):
         back_populates="job",
         cascade="all, delete-orphan",
     )
-    
+
 class ReconciliationProposal(Base):
     """A proposed classification for one sample."""
 

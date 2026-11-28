@@ -10,8 +10,37 @@ from sqlalchemy.orm import sessionmaker
 import app.database as database
 import app.web as web
 from app.database import Base
-from app.models import RecordingSession, Sample
+from app.models import MetadataOption, RecordingSession, Sample
 
+@pytest.fixture
+def metadata_options(test_database):
+    TestSessionLocal, _ = test_database
+
+    with TestSessionLocal() as db:
+        db.add_all(
+            [
+                MetadataOption(
+                    category="purpose",
+                    value="Verse",
+                    sort_order=10,
+                    active=True,
+                ),
+                MetadataOption(
+                    category="purpose",
+                    value="Chorus",
+                    sort_order=20,
+                    active=True,
+                ),
+                MetadataOption(
+                    category="purpose",
+                    value="Retired",
+                    sort_order=30,
+                    active=False,
+                ),
+            ]
+        )
+
+        db.commit()
 
 @pytest.fixture
 def test_database(tmp_path, monkeypatch):
@@ -270,3 +299,126 @@ def test_invalid_ranges_return_416(
     )
 
     assert response.status_code == 416
+
+def test_update_sample_purpose(
+    client,
+    audio_sample,
+    test_database,
+    metadata_options
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={
+            "purpose": [
+                "Verse",
+                "Chorus",
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": sample_id,
+        "purpose": [
+            "Verse",
+            "Chorus",
+        ],
+    }
+
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+
+        assert sample.purpose == [
+            "Verse",
+            "Chorus",
+        ]
+
+
+def test_update_sample_purpose_can_be_cleared(
+    client,
+    audio_sample,
+    test_database,
+    metadata_options,
+):
+    sample_id, _ = audio_sample
+
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={"purpose": []},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["purpose"] == []
+
+
+def test_update_unknown_sample_returns_404(
+    client,
+    test_database,
+):
+    response = client.patch(
+        "/samples/999",
+        json={"purpose": ["Verse"]},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Sample not found"
+    )
+
+def test_get_metadata_options(
+    client,
+    metadata_options,
+):
+    response = client.get("/metadata/options")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "purpose": [
+            "Verse",
+            "Chorus",
+        ],
+    }
+
+
+def test_update_sample_rejects_unknown_purpose(
+    client,
+    audio_sample,
+    metadata_options,
+):
+    sample_id, _ = audio_sample
+
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={
+            "purpose": [
+                "Verse",
+                "Unknown",
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == {
+        "message": "Invalid purpose values",
+        "values": ["Unknown"],
+    }
+
+
+def test_update_sample_rejects_inactive_purpose(
+    client,
+    audio_sample,
+    metadata_options,
+):
+    sample_id, _ = audio_sample
+
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={
+            "purpose": ["Retired"],
+        },
+    )
+
+    assert response.status_code == 422

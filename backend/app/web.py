@@ -8,19 +8,99 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import Sample, Song
+from app.models import MetadataOption, Sample, Song
 
 from pydantic import BaseModel
 
 
-class SampleSongUpdate(BaseModel):
-    song_id: int | None
+
+
 
 app = FastAPI(
     title="Music Samples",
 )
 
+class SampleSongUpdate(BaseModel):
+    song_id: int | None
 
+class SampleUpdate(BaseModel):
+    purpose: list[str]
+
+
+@app.patch("/samples/{sample_id}")
+def update_sample(
+    sample_id: int,
+    update: SampleUpdate,
+) -> dict:
+    """Update editable metadata for a sample."""
+
+    purpose = list(
+        dict.fromkeys(
+            value.strip()
+            for value in update.purpose
+            if value.strip()
+        )
+    )
+
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+
+        if sample is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Sample not found",
+            )
+
+        allowed_purposes = set(
+            get_active_metadata_values(
+                db,
+                "purpose",
+            )
+        )
+
+        invalid_purposes = [
+            value
+            for value in purpose
+            if value not in allowed_purposes
+        ]
+
+        if invalid_purposes:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": "Invalid purpose values",
+                    "values": invalid_purposes,
+                },
+            )
+
+        sample.purpose = purpose
+
+        db.commit()
+        db.refresh(sample)
+
+        return {
+            "id": sample.id,
+            "purpose": sample.purpose or [],
+        }
+
+def get_active_metadata_values(
+    db,
+    category: str,
+) -> list[str]:
+    return list(
+        db.scalars(
+            select(MetadataOption.value)
+            .where(
+                MetadataOption.category == category,
+                MetadataOption.active.is_(True),
+            )
+            .order_by(
+                MetadataOption.sort_order,
+                MetadataOption.value,
+            )
+        ).all()
+    )
+    
 @app.patch("/samples/{sample_id}/song")
 def assign_sample_to_song(
     sample_id: int,
@@ -62,6 +142,30 @@ def assign_sample_to_song(
             "song_id": sample.song_id,
         }
 
+@app.get("/metadata/options")
+def get_metadata_options() -> dict[str, list[str]]:
+    """Return active controlled-vocabulary options."""
+
+    with SessionLocal() as db:
+        options = db.scalars(
+            select(MetadataOption)
+            .where(MetadataOption.active.is_(True))
+            .order_by(
+                MetadataOption.category,
+                MetadataOption.sort_order,
+                MetadataOption.value,
+            )
+        ).all()
+
+        result: dict[str, list[str]] = {}
+
+        for option in options:
+            result.setdefault(
+                option.category,
+                [],
+            ).append(option.value)
+
+        return result
 
 
 @app.get("/samples/{sample_id}/audio")

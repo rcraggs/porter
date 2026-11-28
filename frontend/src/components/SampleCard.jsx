@@ -11,6 +11,7 @@ import {
 export default function SampleCard({
   sample,
   onPlay,
+  onOpen,
   isPlaying = false,
 }) {
   const tags = [
@@ -25,6 +26,17 @@ export default function SampleCard({
     onPlay(sample);
   }
 
+  function handleOpen() {
+    onOpen(sample);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onOpen(sample);
+    }
+  }
+
   return (
     <Card
       className="sample-card"
@@ -33,6 +45,12 @@ export default function SampleCard({
       radius="md"
       padding="sm"
       shadow="xs"
+      role="button"
+      tabIndex={0}
+      aria-label={`Edit ${sample.filename}`}
+      onClick={handleOpen}
+      onKeyDown={handleKeyDown}
+      style={{ cursor: "pointer" }}
     >
       <Group wrap="nowrap" gap="sm" align="center">
         <ActionIcon

@@ -11,8 +11,12 @@ import {
 import {
   Alert,
   Badge,
+  Box,
   Center,
+  Chip,
   Container,
+  Divider,
+  Drawer,
   Group,
   Loader,
   Paper,
@@ -32,8 +36,17 @@ export default function SamplesPage() {
   const [movingSampleId, setMovingSampleId] = useState(null);
   const [playingSample, setPlayingSample] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [selectedSampleId, setSelectedSampleId] = useState(null);
+  const [savingSample, setSavingSample] = useState(false);
 
   const audioRef = useRef(null);
+
+  const [metadataOptions, setMetadataOptions] = useState({
+    purpose: [],
+  });
+
+  const selectedSample =
+    samples.find((sample) => sample.id === selectedSampleId) ?? null;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -52,20 +65,45 @@ export default function SamplesPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadSamples() {
+    async function loadPageData() {
       try {
-        const response = await fetch("/samples", {
-          signal: controller.signal,
-        });
+        const [
+          samplesResponse,
+          optionsResponse,
+        ] = await Promise.all([
+          fetch("/samples", {
+            signal: controller.signal,
+          }),
+          fetch("/metadata/options", {
+            signal: controller.signal,
+          }),
+        ]);
 
-        if (!response.ok) {
+        if (!samplesResponse.ok) {
           throw new Error(
-            `Failed to load samples (${response.status})`
+            `Failed to load samples (${samplesResponse.status})`
           );
         }
 
-        const data = await response.json();
-        setSamples(data);
+        if (!optionsResponse.ok) {
+          throw new Error(
+            `Failed to load metadata options (${optionsResponse.status})`
+          );
+        }
+
+        const [
+          samplesData,
+          optionsData,
+        ] = await Promise.all([
+          samplesResponse.json(),
+          optionsResponse.json(),
+        ]);
+
+        setSamples(samplesData);
+
+        setMetadataOptions({
+          purpose: optionsData.purpose ?? [],
+        });
       } catch (err) {
         if (err.name !== "AbortError") {
           setError(err.message);
@@ -77,7 +115,7 @@ export default function SamplesPage() {
       }
     }
 
-    loadSamples();
+    loadPageData();
 
     return () => {
       controller.abort();
@@ -119,6 +157,81 @@ export default function SamplesPage() {
       }
     );
   }, [samples]);
+
+  function openSample(sample) {
+    setSelectedSampleId(sample.id);
+  }
+
+  function closeSample() {
+    setSelectedSampleId(null);
+  }
+
+  async function updateSamplePurpose(sampleId, purpose) {
+    const previousSample = samples.find(
+      (sample) => sample.id === sampleId
+    );
+
+    if (!previousSample || savingSample) {
+      return;
+    }
+
+    setSavingSample(true);
+    setError(null);
+
+    setSamples((currentSamples) =>
+      currentSamples.map((sample) =>
+        sample.id === sampleId
+          ? {
+              ...sample,
+              purpose,
+            }
+          : sample
+      )
+    );
+
+    try {
+      const response = await fetch(`/samples/${sampleId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          purpose,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          `Failed to update sample (${response.status})`
+        );
+      }
+
+      const updatedSample = await response.json();
+
+      setSamples((currentSamples) =>
+        currentSamples.map((sample) =>
+          sample.id === sampleId
+            ? {
+                ...sample,
+                ...updatedSample,
+              }
+            : sample
+        )
+      );
+    } catch (err) {
+      setSamples((currentSamples) =>
+        currentSamples.map((sample) =>
+          sample.id === sampleId
+            ? previousSample
+            : sample
+        )
+      );
+
+      setError(err.message);
+    } finally {
+      setSavingSample(false);
+    }
+  }
 
   async function assignSampleToSong(sampleId, songId) {
     const response = await fetch(
@@ -225,8 +338,8 @@ export default function SamplesPage() {
 
         const result = await response.json();
 
-        setSamples((current) =>
-          current.map((sample) =>
+        setSamples((currentSamples) =>
+          currentSamples.map((sample) =>
             result.sample_ids.includes(sample.id)
               ? {
                   ...sample,
@@ -263,8 +376,8 @@ export default function SamplesPage() {
 
     const updatedSong = await response.json();
 
-    setSamples((current) =>
-      current.map((sample) =>
+    setSamples((currentSamples) =>
+      currentSamples.map((sample) =>
         sample.song?.id === songId
           ? {
               ...sample,
@@ -323,6 +436,7 @@ export default function SamplesPage() {
           <Center py="xl">
             <Stack align="center" gap="sm">
               <Loader size="md" />
+
               <Text c="dimmed" size="sm">
                 Loading samples…
               </Text>
@@ -334,93 +448,222 @@ export default function SamplesPage() {
   }
 
   return (
-    <Container
-      component="main"
-      className="samples-page"
-      size="sm"
-      py={{ base: "md", sm: "xl" }}
-    >
-      <Stack gap="lg">
-        <Group justify="space-between" align="center">
-          <Title order={1}>Samples</Title>
+    <>
+      <Container
+        component="main"
+        className="samples-page"
+        size="sm"
+        py={{ base: "md", sm: "xl" }}
+      >
+        <Stack gap="lg">
+          <Group justify="space-between" align="center">
+            <Title order={1}>Samples</Title>
 
-          <Badge
-            size="lg"
-            variant="light"
-            color="blue"
-          >
-            {samples.length}{" "}
-            {samples.length === 1 ? "sample" : "samples"}
-          </Badge>
-        </Group>
+            <Badge
+              size="lg"
+              variant="light"
+              color="blue"
+            >
+              {samples.length}{" "}
+              {samples.length === 1
+                ? "sample"
+                : "samples"}
+            </Badge>
+          </Group>
 
-        {error && (
-          <Alert
-            color="red"
-            variant="light"
-            title="Something went wrong"
-            withCloseButton
-            onClose={() => setError(null)}
-            role="alert"
-          >
-            {error}
-          </Alert>
-        )}
+          {error && (
+            <Alert
+              color="red"
+              variant="light"
+              title="Something went wrong"
+              withCloseButton
+              onClose={() => setError(null)}
+              role="alert"
+            >
+              {error}
+            </Alert>
+          )}
 
-        {groups.length === 0 ? (
-          <Paper withBorder radius="md" p="xl">
-            <Text c="dimmed" ta="center">
-              No samples have been added yet.
-            </Text>
-          </Paper>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={pointerWithin}
-            onDragEnd={handleDragEnd}
-          >
-            <Stack gap="lg">
-              {groups.map((group) => (
-                <DroppableGroup
-                  key={group.key}
-                  group={group}
-                  onRename={renameSong}
-                >
-                  {group.samples.map((sample) => (
-                    <DraggableSample
-                      key={sample.id}
-                      sample={sample}
-                      disabled={
-                        movingSampleId === sample.id
-                      }
-                    >
-                      <SampleCard
+          {groups.length === 0 ? (
+            <Paper withBorder radius="md" p="xl">
+              <Text c="dimmed" ta="center">
+                No samples have been added yet.
+              </Text>
+            </Paper>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={pointerWithin}
+              onDragEnd={handleDragEnd}
+            >
+              <Stack gap="lg">
+                {groups.map((group) => (
+                  <DroppableGroup
+                    key={group.key}
+                    group={group}
+                    onRename={renameSong}
+                  >
+                    {group.samples.map((sample) => (
+                      <DraggableSample
+                        key={sample.id}
                         sample={sample}
-                        onPlay={handlePlay}
-                        isPlaying={
-                          playingSample?.id === sample.id &&
-                          isPlaying
+                        disabled={
+                          movingSampleId === sample.id
                         }
-                      />
-                    </DraggableSample>
-                  ))}
-                </DroppableGroup>
-              ))}
-            </Stack>
-          </DndContext>
-        )}
+                      >
+                        <SampleCard
+                          sample={sample}
+                          onPlay={handlePlay}
+                          onOpen={openSample}
+                          isPlaying={
+                            playingSample?.id ===
+                              sample.id && isPlaying
+                          }
+                        />
+                      </DraggableSample>
+                    ))}
+                  </DroppableGroup>
+                ))}
+              </Stack>
+            </DndContext>
+          )}
 
-        <audio
-          ref={audioRef}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onEnded={() => {
-            setIsPlaying(false);
-            setPlayingSample(null);
-          }}
-        />
-      </Stack>
-    </Container>
+          <audio
+            ref={audioRef}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => {
+              setIsPlaying(false);
+              setPlayingSample(null);
+            }}
+          />
+        </Stack>
+      </Container>
+
+      <SampleEditorDrawer
+        sample={selectedSample}
+        opened={selectedSample !== null}
+        saving={savingSample}
+        purposeOptions={metadataOptions.purpose}
+        onClose={closeSample}
+        onPurposeChange={updateSamplePurpose}
+      />
+    </>
+  );
+}
+
+function SampleEditorDrawer({
+  sample,
+  opened,
+  saving,
+  purposeOptions,
+  onClose,
+  onPurposeChange,
+}) {
+  return (
+    <Drawer
+      opened={opened}
+      onClose={onClose}
+      position="bottom"
+      size="75%"
+      radius="lg"
+      title="Edit sample"
+      overlayProps={{
+        backgroundOpacity: 0.45,
+        blur: 2,
+      }}
+      styles={{
+        content: {
+          maxHeight: "90dvh",
+        },
+        body: {
+          paddingBottom:
+            "calc(var(--mantine-spacing-xl) + env(safe-area-inset-bottom))",
+        },
+      }}
+    >
+      {sample && (
+        <Stack gap="lg">
+          <Box>
+            <Title order={3} size="h4">
+              {sample.filename}
+            </Title>
+
+            <Group gap="xs" mt={4}>
+              <Text size="sm" c="dimmed">
+                {sample.bpm != null
+                  ? `${Math.round(sample.bpm)} BPM`
+                  : "Unknown BPM"}
+              </Text>
+
+              <Text size="sm" c="dimmed" aria-hidden="true">
+                •
+              </Text>
+
+              <Text size="sm" c="dimmed">
+                {sample.time_signature ??
+                  "Unknown time signature"}
+              </Text>
+            </Group>
+
+            {sample.song && (
+              <Badge
+                mt="sm"
+                variant="light"
+                color="blue"
+              >
+                {sample.song.title}
+              </Badge>
+            )}
+          </Box>
+
+          <Divider />
+
+          <Box>
+            <Group justify="space-between" mb="sm">
+              <Text fw={600}>Purpose</Text>
+
+              {saving && (
+                <Group gap={6}>
+                  <Loader size="xs" />
+
+                  <Text size="xs" c="dimmed">
+                    Saving
+                  </Text>
+                </Group>
+              )}
+            </Group>
+
+            <Chip.Group
+              multiple
+              value={sample.purpose ?? []}
+              onChange={(purpose) =>
+                onPurposeChange(sample.id, purpose)
+              }
+            >
+              <Group gap="sm">
+                {purposeOptions.map((purpose) => (
+                  <Chip
+                    key={purpose}
+                    value={purpose}
+                    size="md"
+                    radius="xl"
+                    disabled={saving}
+                  >
+                    {purpose}
+                  </Chip>
+                ))}
+              </Group>
+            </Chip.Group>
+
+            <Text size="xs" c="dimmed" mt="sm">
+              Select every purpose that applies to this
+              sample.
+            </Text>
+          </Box>
+        </Stack>
+      )}
+    </Drawer>
   );
 }
 
@@ -473,9 +716,7 @@ function DroppableGroup({
           </Badge>
         </Group>
 
-        <Stack gap="xs">
-          {children}
-        </Stack>
+        <Stack gap="xs">{children}</Stack>
       </Stack>
     </Paper>
   );
