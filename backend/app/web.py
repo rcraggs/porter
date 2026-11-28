@@ -8,12 +8,60 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import Sample
+from app.models import Sample, Song
 
+from pydantic import BaseModel
+
+
+class SampleSongUpdate(BaseModel):
+    song_id: int | None
 
 app = FastAPI(
     title="Music Samples",
 )
+
+
+@app.patch("/samples/{sample_id}/song")
+def assign_sample_to_song(
+    sample_id: int,
+    update: SampleSongUpdate,
+) -> dict:
+    """Assign a sample to a song, or unassign it."""
+
+    with SessionLocal() as db:
+        sample = db.get(
+            Sample,
+            sample_id,
+        )
+
+        if sample is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Sample not found",
+            )
+
+        if update.song_id is not None:
+            song = db.get(
+                Song,
+                update.song_id,
+            )
+
+            if song is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Song not found",
+                )
+
+        sample.song_id = update.song_id
+
+        db.commit()
+        db.refresh(sample)
+
+        return {
+            "id": sample.id,
+            "song_id": sample.song_id,
+        }
+
 
 
 @app.get("/samples/{sample_id}/audio")
@@ -181,4 +229,96 @@ def get_samples() -> list[dict]:
                 ),
             }
             for sample in samples
-        ]    
+        ]  
+
+class CreateSongGroupRequest(BaseModel):
+    sample_ids: list[int]
+
+
+@app.post("/songs/from-samples")
+def create_song_from_samples(
+    request: CreateSongGroupRequest,
+) -> dict:
+    """Create a provisional song containing the supplied samples."""
+
+    unique_ids = list(dict.fromkeys(request.sample_ids))
+
+    if len(unique_ids) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="At least two samples are required",
+        )
+
+    with SessionLocal() as db:
+        samples = db.scalars(
+            select(Sample).where(
+                Sample.id.in_(unique_ids)
+            )
+        ).all()
+
+        if len(samples) != len(unique_ids):
+            raise HTTPException(
+                status_code=404,
+                detail="One or more samples were not found",
+            )
+
+        # Temporary title until the group is named by the user
+        # or subsequently reconciled.
+        song = Song(
+            title="Untitled",
+            status="provisional",
+        )
+
+        db.add(song)
+        db.flush()
+
+        for sample in samples:
+            sample.song_id = song.id
+
+        db.commit()
+        db.refresh(song)
+
+        return {
+            "song": {
+                "id": song.id,
+                "title": song.title,
+                "status": song.status,
+            },
+            "sample_ids": unique_ids,
+        }
+
+class SongTitleUpdate(BaseModel):
+    title: str
+
+
+@app.patch("/songs/{song_id}")
+def update_song_title(
+    song_id: int,
+    update: SongTitleUpdate,
+) -> dict:
+    title = update.title.strip()
+
+    if not title:
+        raise HTTPException(
+            status_code=400,
+            detail="Song title cannot be empty",
+        )
+
+    with SessionLocal() as db:
+        song = db.get(Song, song_id)
+
+        if song is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Song not found",
+            )
+
+        song.title = title
+        db.commit()
+        db.refresh(song)
+
+        return {
+            "id": song.id,
+            "title": song.title,
+            "status": song.status,
+        }  

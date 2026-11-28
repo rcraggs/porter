@@ -1,4 +1,12 @@
-import "./SampleCard.css";
+import {
+  ActionIcon,
+  Badge,
+  Box,
+  Card,
+  Group,
+  Stack,
+  Text,
+} from "@mantine/core";
 
 export default function SampleCard({
   sample,
@@ -12,57 +20,105 @@ export default function SampleCard({
     ...(sample.version ? [sample.version] : []),
   ];
 
+  function handlePlay(event) {
+    event.stopPropagation();
+    onPlay(sample);
+  }
+
   return (
-    <article className="sample-card">
-      <button
-        type="button"
-        className={`sample-play ${isPlaying ? "playing" : ""}`}
-        onClick={() => onPlay(sample)}
-        aria-label={`${isPlaying ? "Pause" : "Play"} ${sample.filename}`}
-      >
-        {isPlaying ? "❚❚" : "▶"}
-      </button>
-
-      <div className="sample-card-body">
-        <div className="sample-card-header">
-          <h2>{sample.filename}</h2>
-
-          <span
-            className={
-              sample.song
-                ? "sample-status assigned"
-                : "sample-status unassigned"
-            }
+    <Card
+      className="sample-card"
+      component="article"
+      withBorder
+      radius="md"
+      padding="sm"
+      shadow="xs"
+    >
+      <Group wrap="nowrap" gap="sm" align="center">
+        <ActionIcon
+          type="button"
+          size={44}
+          radius="xl"
+          variant={isPlaying ? "light" : "filled"}
+          color="blue"
+          onClick={handlePlay}
+          onPointerDown={(event) => event.stopPropagation()}
+          aria-label={`${isPlaying ? "Pause" : "Play"} ${sample.filename}`}
+          title={isPlaying ? "Pause sample" : "Play sample"}
+        >
+          <Text
+            component="span"
+            fw={700}
+            size={isPlaying ? "sm" : "md"}
+            aria-hidden="true"
           >
-            {sample.song?.title ?? "Unassigned"}
-          </span>
-        </div>
+            {isPlaying ? "❚❚" : "▶"}
+          </Text>
+        </ActionIcon>
 
-        <div className="sample-meta">
-          <span>
-            {sample.bpm != null
-              ? `${Math.round(sample.bpm)} BPM`
-              : "— BPM"}
-          </span>
-
-          <span>
-            {sample.time_signature ?? "—"}
-          </span>
-        </div>
-
-        {tags.length > 0 && (
-          <div className="sample-tags">
-            {tags.map((tag, index) => (
-              <span
-                className="sample-tag"
-                key={`${tag}-${index}`}
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          <Stack gap={5}>
+            <Group
+              justify="space-between"
+              align="flex-start"
+              wrap="nowrap"
+              gap="xs"
+            >
+              <Text
+                fw={650}
+                size="sm"
+                truncate
+                title={sample.filename}
+                style={{ flex: 1, minWidth: 0 }}
               >
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-    </article>
+                {sample.filename}
+              </Text>
+
+              <Badge
+                size="sm"
+                variant="light"
+                color={sample.song ? "blue" : "gray"}
+                style={{ flexShrink: 0 }}
+              >
+                {sample.song?.title ?? "Unassigned"}
+              </Badge>
+            </Group>
+
+            <Group gap="xs">
+              <Text size="xs" c="dimmed">
+                {sample.bpm != null
+                  ? `${Math.round(sample.bpm)} BPM`
+                  : "— BPM"}
+              </Text>
+
+              <Text size="xs" c="dimmed" aria-hidden="true">
+                •
+              </Text>
+
+              <Text size="xs" c="dimmed">
+                {sample.time_signature ?? "—"}
+              </Text>
+            </Group>
+
+            {tags.length > 0 && (
+              <Group gap={5}>
+                {tags.map((tag, index) => (
+                  <Badge
+                    key={`${tag}-${index}`}
+                    size="xs"
+                    radius="xl"
+                    variant="light"
+                    color="gray"
+                    tt="none"
+                  >
+                    {tag}
+                  </Badge>
+                ))}
+              </Group>
+            )}
+          </Stack>
+        </Box>
+      </Group>
+    </Card>
   );
 }

@@ -1,13 +1,53 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  Alert,
+  Badge,
+  Center,
+  Container,
+  Group,
+  Loader,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { useEffect, useMemo, useRef, useState } from "react";
 import SampleCard from "../components/SampleCard";
+import "../components/SampleCard.css";
 
 export default function SamplesPage() {
   const [samples, setSamples] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [movingSampleId, setMovingSampleId] = useState(null);
   const [playingSample, setPlayingSample] = useState(null);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const audioRef = useRef(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 250,
+        tolerance: 8,
+      },
+    })
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,14 +71,209 @@ export default function SamplesPage() {
           setError(err.message);
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     loadSamples();
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, []);
+
+  const groups = useMemo(() => {
+    const grouped = new Map();
+
+    for (const sample of samples) {
+      const key = sample.song
+        ? `song:${sample.song.id}`
+        : "unassigned";
+
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          key,
+          song: sample.song,
+          samples: [],
+        });
+      }
+
+      grouped.get(key).samples.push(sample);
+    }
+
+    return Array.from(grouped.values()).sort(
+      (first, second) => {
+        if (first.key === "unassigned") {
+          return 1;
+        }
+
+        if (second.key === "unassigned") {
+          return -1;
+        }
+
+        return first.song.title.localeCompare(
+          second.song.title
+        );
+      }
+    );
+  }, [samples]);
+
+  async function assignSampleToSong(sampleId, songId) {
+    const response = await fetch(
+      `/samples/${sampleId}/song`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          song_id: songId,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to assign sample (${response.status})`
+      );
+    }
+
+    return response.json();
+  }
+
+  async function moveSampleToSong(sampleId, song) {
+    setMovingSampleId(sampleId);
+    setError(null);
+
+    try {
+      await assignSampleToSong(
+        sampleId,
+        song?.id ?? null
+      );
+
+      setSamples((currentSamples) =>
+        currentSamples.map((sample) =>
+          sample.id === sampleId
+            ? {
+                ...sample,
+                song: song ?? null,
+              }
+            : sample
+        )
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMovingSampleId(null);
+    }
+  }
+
+  async function handleDragEnd(event) {
+    const sourceSampleId = Number(event.active.id);
+    const target = event.over?.data.current;
+
+    if (!target || sourceSampleId === target.sample?.id) {
+      return;
+    }
+
+    try {
+      if (target.type === "group") {
+        await moveSampleToSong(
+          sourceSampleId,
+          target.song
+        );
+        return;
+      }
+
+      if (target.type === "sample") {
+        const targetSample = target.sample;
+
+        if (targetSample.song) {
+          await moveSampleToSong(
+            sourceSampleId,
+            targetSample.song
+          );
+          return;
+        }
+
+        setMovingSampleId(sourceSampleId);
+        setError(null);
+
+        const response = await fetch(
+          "/songs/from-samples",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              sample_ids: [
+                sourceSampleId,
+                targetSample.id,
+              ],
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to create group (${response.status})`
+          );
+        }
+
+        const result = await response.json();
+
+        setSamples((current) =>
+          current.map((sample) =>
+            result.sample_ids.includes(sample.id)
+              ? {
+                  ...sample,
+                  song: result.song,
+                }
+              : sample
+          )
+        );
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setMovingSampleId(null);
+    }
+  }
+
+  async function renameSong(songId, title) {
+    const response = await fetch(
+      `/songs/${songId}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to rename song (${response.status})`
+      );
+    }
+
+    const updatedSong = await response.json();
+
+    setSamples((current) =>
+      current.map((sample) =>
+        sample.song?.id === songId
+          ? {
+              ...sample,
+              song: updatedSong,
+            }
+          : sample
+      )
+    );
+  }
 
   function handlePlay(sample) {
     const audio = audioRef.current;
@@ -49,7 +284,11 @@ export default function SamplesPage() {
 
     if (playingSample?.id === sample.id) {
       if (audio.paused) {
-        audio.play();
+        audio.play().catch((err) => {
+          setError(
+            `Audio playback failed: ${err.message}`
+          );
+        });
       } else {
         audio.pause();
       }
@@ -58,56 +297,318 @@ export default function SamplesPage() {
     }
 
     setPlayingSample(sample);
+    setIsPlaying(false);
 
     audio.src = sample.audio_url;
     audio.load();
 
     audio.play().catch((err) => {
-      console.error("Audio playback failed:", err);
+      setError(
+        `Audio playback failed: ${err.message}`
+      );
     });
   }
 
   if (loading) {
-    return <main>Loading samples...</main>;
-  }
-
-  if (error) {
     return (
-      <main>
-        Unable to load samples: {error}
-      </main>
+      <Container
+        component="main"
+        className="samples-page"
+        size="sm"
+        py="xl"
+      >
+        <Stack gap="xl">
+          <Title order={1}>Samples</Title>
+
+          <Center py="xl">
+            <Stack align="center" gap="sm">
+              <Loader size="md" />
+              <Text c="dimmed" size="sm">
+                Loading samples…
+              </Text>
+            </Stack>
+          </Center>
+        </Stack>
+      </Container>
     );
   }
 
   return (
-    <main>
-      <h1>Samples</h1>
+    <Container
+      component="main"
+      className="samples-page"
+      size="sm"
+      py={{ base: "md", sm: "xl" }}
+    >
+      <Stack gap="lg">
+        <Group justify="space-between" align="center">
+          <Title order={1}>Samples</Title>
 
-      <div className="samples-list">
-        {samples.map((sample) => (
-          <SampleCard
-            key={sample.id}
-            sample={sample}
-            onPlay={handlePlay}
-            isPlaying={
-              playingSample?.id === sample.id
-            }
-          />
-        ))}
-      </div>
+          <Badge
+            size="lg"
+            variant="light"
+            color="blue"
+          >
+            {samples.length}{" "}
+            {samples.length === 1 ? "sample" : "samples"}
+          </Badge>
+        </Group>
 
-      <audio
-        ref={audioRef}
-        onEnded={() => setPlayingSample(null)}
-        onPause={() => {
-          if (
-            audioRef.current
-            && audioRef.current.ended
-          ) {
+        {error && (
+          <Alert
+            color="red"
+            variant="light"
+            title="Something went wrong"
+            withCloseButton
+            onClose={() => setError(null)}
+            role="alert"
+          >
+            {error}
+          </Alert>
+        )}
+
+        {groups.length === 0 ? (
+          <Paper withBorder radius="md" p="xl">
+            <Text c="dimmed" ta="center">
+              No samples have been added yet.
+            </Text>
+          </Paper>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragEnd={handleDragEnd}
+          >
+            <Stack gap="lg">
+              {groups.map((group) => (
+                <DroppableGroup
+                  key={group.key}
+                  group={group}
+                  onRename={renameSong}
+                >
+                  {group.samples.map((sample) => (
+                    <DraggableSample
+                      key={sample.id}
+                      sample={sample}
+                      disabled={
+                        movingSampleId === sample.id
+                      }
+                    >
+                      <SampleCard
+                        sample={sample}
+                        onPlay={handlePlay}
+                        isPlaying={
+                          playingSample?.id === sample.id &&
+                          isPlaying
+                        }
+                      />
+                    </DraggableSample>
+                  ))}
+                </DroppableGroup>
+              ))}
+            </Stack>
+          </DndContext>
+        )}
+
+        <audio
+          ref={audioRef}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
             setPlayingSample(null);
+          }}
+        />
+      </Stack>
+    </Container>
+  );
+}
+
+function DroppableGroup({
+  group,
+  children,
+  onRename,
+}) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: group.key,
+    data: {
+      type: "group",
+      song: group.song,
+    },
+  });
+
+  return (
+    <Paper
+      ref={setNodeRef}
+      component="section"
+      className={`sample-group ${
+        isOver ? "drop-target" : ""
+      }`}
+      withBorder
+      radius="lg"
+      p={{ base: "sm", sm: "md" }}
+      shadow="xs"
+    >
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="nowrap">
+          {group.song ? (
+            <EditableSongTitle
+              song={group.song}
+              onRename={onRename}
+            />
+          ) : (
+            <Title order={2} size="h4">
+              Unassigned
+            </Title>
+          )}
+
+          <Badge
+            variant="light"
+            color={group.song ? "blue" : "gray"}
+            circle
+            size="lg"
+            style={{ flexShrink: 0 }}
+          >
+            {group.samples.length}
+          </Badge>
+        </Group>
+
+        <Stack gap="xs">
+          {children}
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
+
+function EditableSongTitle({
+  song,
+  onRename,
+}) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(song.title);
+
+  useEffect(() => {
+    setTitle(song.title);
+  }, [song.title]);
+
+  async function save() {
+    const trimmed = title.trim();
+
+    if (!trimmed || trimmed === song.title) {
+      setTitle(song.title);
+      setEditing(false);
+      return;
+    }
+
+    setEditing(false);
+
+    try {
+      await onRename(song.id, trimmed);
+    } catch (error) {
+      setTitle(song.title);
+      console.error("Failed to rename song:", error);
+    }
+  }
+
+  if (editing) {
+    return (
+      <TextInput
+        value={title}
+        autoFocus
+        size="sm"
+        aria-label="Song title"
+        style={{ flex: 1 }}
+        onChange={(event) =>
+          setTitle(event.target.value)
+        }
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+
+          if (event.key === "Escape") {
+            setTitle(song.title);
+            setEditing(false);
           }
         }}
       />
-    </main>
+    );
+  }
+
+  return (
+    <Title
+      order={2}
+      size="h4"
+      className="editable-song-title"
+      onDoubleClick={() => setEditing(true)}
+      title="Double-click to rename"
+      truncate
+    >
+      {title}
+    </Title>
+  );
+}
+
+function DraggableSample({
+  sample,
+  disabled,
+  children,
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDraggableRef,
+    transform,
+    isDragging,
+  } = useDraggable({
+    id: sample.id,
+    disabled,
+  });
+
+  const {
+    isOver,
+    setNodeRef: setDroppableRef,
+  } = useDroppable({
+    id: `sample:${sample.id}`,
+    data: {
+      type: "sample",
+      sample,
+    },
+  });
+
+  function setNodeRef(node) {
+    setDraggableRef(node);
+    setDroppableRef(node);
+  }
+
+  const style = transform
+    ? {
+        transform:
+          `translate3d(${transform.x}px, ` +
+          `${transform.y}px, 0)`,
+      }
+    : undefined;
+
+  const className = [
+    "sample-wrapper",
+    isDragging ? "sample-dragging" : "",
+    isOver ? "sample-drop-target" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={className}
+      aria-disabled={disabled}
+      {...listeners}
+      {...attributes}
+    >
+      {children}
+    </div>
   );
 }
