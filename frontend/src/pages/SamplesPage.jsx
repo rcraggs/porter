@@ -13,7 +13,6 @@ import {
   Badge,
   Box,
   Center,
-  Chip,
   Container,
   Divider,
   Drawer,
@@ -27,6 +26,7 @@ import {
 } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import SampleCard from "../components/SampleCard";
+import MetadataSection from "../components/MetadataSection";
 import "../components/SampleCard.css";
 
 export default function SamplesPage() {
@@ -619,48 +619,15 @@ function SampleEditorDrawer({
 
           <Divider />
 
-          <Box>
-            <Group justify="space-between" mb="sm">
-              <Text fw={600}>Purpose</Text>
-
-              {saving && (
-                <Group gap={6}>
-                  <Loader size="xs" />
-
-                  <Text size="xs" c="dimmed">
-                    Saving
-                  </Text>
-                </Group>
-              )}
-            </Group>
-
-            <Chip.Group
-              multiple
-              value={sample.purpose ?? []}
-              onChange={(purpose) =>
-                onPurposeChange(sample.id, purpose)
-              }
-            >
-              <Group gap="sm">
-                {purposeOptions.map((purpose) => (
-                  <Chip
-                    key={purpose}
-                    value={purpose}
-                    size="md"
-                    radius="xl"
-                    disabled={saving}
-                  >
-                    {purpose}
-                  </Chip>
-                ))}
-              </Group>
-            </Chip.Group>
-
-            <Text size="xs" c="dimmed" mt="sm">
-              Select every purpose that applies to this
-              sample.
-            </Text>
-          </Box>
+          <MetadataSection
+            label="Purpose"
+            values={sample.purpose ?? []}
+            options={purposeOptions}
+            saving={saving}
+            onChange={(values) =>
+              onPurposeChange(sample.id, values)
+            }
+          />
         </Stack>
       )}
     </Drawer>
