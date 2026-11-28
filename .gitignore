@@ -76,3 +76,5 @@ temp/
 
 config.*.toml
 !config.example.toml
+todo.xit
+tasks.json

@@ -7,9 +7,6 @@
     "Segoe UI",
     sans-serif;
 
-  color: #111827;
-  background: #f6f7f9;
-
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -18,17 +15,15 @@
   box-sizing: border-box;
 }
 
-html {
-  background: #f6f7f9;
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
 }
 
 body {
   margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-
-  background: #f6f7f9;
-  color: #111827;
 }
 
 button,
@@ -40,160 +35,4 @@ textarea {
 
 button {
   touch-action: manipulation;
-}
-
-main {
-  width: min(100% - 24px, 800px);
-  margin: 0 auto;
-  padding: 24px 0 48px;
-}
-
-main > h1 {
-  margin: 0 0 20px;
-
-  font-size: 32px;
-  font-weight: 750;
-  line-height: 1.1;
-}
-
-.sample-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.sample-group {
-  padding: 10px;
-
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-
-  transition:
-    border-color 120ms ease,
-    background 120ms ease;
-}
-
-.sample-group-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-
-  padding: 2px 4px 9px;
-}
-
-.sample-group-header h2 {
-  margin: 0;
-
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.sample-group-header span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-
-  min-width: 24px;
-  height: 24px;
-  padding: 0 7px;
-
-  background: #eef2f7;
-  border-radius: 999px;
-
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.samples-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sample-group.drop-target {
-  background: #f8fbff;
-  border-color: #60a5fa;
-}
-
-[role="alert"] {
-  padding: 10px 12px;
-
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 10px;
-
-  color: #991b1b;
-  font-size: 14px;
-}
-
-@media (max-width: 600px) {
-  main {
-    width: calc(100% - 16px);
-    padding: 16px 0 32px;
-  }
-
-  main > h1 {
-    margin-bottom: 14px;
-    font-size: 27px;
-  }
-
-  .sample-groups {
-    gap: 12px;
-  }
-
-  .sample-group {
-    padding: 8px;
-    border-radius: 13px;
-  }
-
-  .sample-group-header {
-    padding: 2px 3px 8px;
-  }
-
-  .sample-group-header h2 {
-    font-size: 17px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root,
-  html,
-  body {
-    background: #09090b;
-    color: #f4f4f5;
-  }
-
-  .sample-group {
-    background: #18181b;
-    border-color: #27272a;
-
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-  }
-
-  .sample-group-header span {
-    background: #27272a;
-    color: #a1a1aa;
-  }
-
-  .sample-group.drop-target {
-    background: #172033;
-    border-color: #3b82f6;
-  }
-
-  [role="alert"] {
-    background: #2a1114;
-    border-color: #7f1d1d;
-    color: #fecaca;
-  }
 }
