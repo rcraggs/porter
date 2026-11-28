@@ -41,9 +41,7 @@ export default function SamplesPage() {
 
   const audioRef = useRef(null);
 
-  const [metadataOptions, setMetadataOptions] = useState({
-    purpose: [],
-  });
+  const [tagCategories, setTagCategories] = useState([]);
 
   const selectedSample =
     samples.find((sample) => sample.id === selectedSampleId) ?? null;
@@ -74,7 +72,7 @@ export default function SamplesPage() {
           fetch("/samples", {
             signal: controller.signal,
           }),
-          fetch("/metadata/options", {
+          fetch("/tag-categories", {
             signal: controller.signal,
           }),
         ]);
@@ -93,17 +91,15 @@ export default function SamplesPage() {
 
         const [
           samplesData,
-          optionsData,
+          categoriesData,
         ] = await Promise.all([
           samplesResponse.json(),
           optionsResponse.json(),
         ]);
 
         setSamples(samplesData);
+        setTagCategories(categoriesData);
 
-        setMetadataOptions({
-          purpose: optionsData.purpose ?? [],
-        });
       } catch (err) {
         if (err.name !== "AbortError") {
           setError(err.message);
@@ -166,67 +162,81 @@ export default function SamplesPage() {
     setSelectedSampleId(null);
   }
 
-  async function updateSamplePurpose(sampleId, purpose) {
-    const previousSample = samples.find(
-      (sample) => sample.id === sampleId
-    );
-
-    if (!previousSample || savingSample) {
+  async function updateSampleTags(
+    sampleId,
+    categoryId,
+    tagIds,
+  ) {
+    if (savingSample) {
       return;
     }
+
+    const previousSamples = samples;
 
     setSavingSample(true);
     setError(null);
 
+    // Optimistic update
     setSamples((currentSamples) =>
-      currentSamples.map((sample) =>
-        sample.id === sampleId
-          ? {
-              ...sample,
-              purpose,
-            }
-          : sample
-      )
+      currentSamples.map((sample) => {
+        if (sample.id !== sampleId) {
+          return sample;
+        }
+
+        const categoryTagIds = new Set(
+          tagCategories
+            .find((category) => category.id === categoryId)
+            ?.tags.map((tag) => tag.id) ?? []
+        );
+
+        const existingTags = (sample.tags ?? []).filter(
+          (tag) => !categoryTagIds.has(tag.id)
+        );
+
+        const category = tagCategories.find(
+          (item) => item.id === categoryId
+        );
+
+        const selectedTags =
+          category?.tags
+            .filter((tag) => tagIds.includes(tag.id))
+            .map((tag) => ({
+              ...tag,
+              category_id: category.id,
+              category: category.name,
+            })) ?? [];
+
+        return {
+          ...sample,
+          tags: [
+            ...existingTags,
+            ...selectedTags,
+          ],
+        };
+      })
     );
 
     try {
-      const response = await fetch(`/samples/${sampleId}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          purpose,
-        }),
-      });
+      const response = await fetch(
+        `/samples/${sampleId}/tags/${categoryId}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            tag_ids: tagIds,
+          }),
+        }
+      );
 
       if (!response.ok) {
         throw new Error(
-          `Failed to update sample (${response.status})`
+          `Failed to update tags (${response.status})`
         );
       }
-
-      const updatedSample = await response.json();
-
-      setSamples((currentSamples) =>
-        currentSamples.map((sample) =>
-          sample.id === sampleId
-            ? {
-                ...sample,
-                ...updatedSample,
-              }
-            : sample
-        )
-      );
     } catch (err) {
-      setSamples((currentSamples) =>
-        currentSamples.map((sample) =>
-          sample.id === sampleId
-            ? previousSample
-            : sample
-        )
-      );
-
+      setSamples(previousSamples);
       setError(err.message);
     } finally {
       setSavingSample(false);
@@ -544,9 +554,9 @@ export default function SamplesPage() {
         sample={selectedSample}
         opened={selectedSample !== null}
         saving={savingSample}
-        purposeOptions={metadataOptions.purpose}
+        categories={tagCategories}
         onClose={closeSample}
-        onPurposeChange={updateSamplePurpose}
+        onTagsChange={updateSampleTags}
       />
     </>
   );
@@ -556,10 +566,24 @@ function SampleEditorDrawer({
   sample,
   opened,
   saving,
-  purposeOptions,
+  categories,
   onClose,
-  onPurposeChange,
+  onTagsChange,
 }) {
+  if (!sample) {
+    return null;
+  }
+
+  function selectedTagIds(category) {
+    const categoryTagIds = new Set(
+      category.tags.map((tag) => tag.id)
+    );
+
+    return (sample.tags ?? [])
+      .filter((tag) => categoryTagIds.has(tag.id))
+      .map((tag) => tag.id);
+  }
+
   return (
     <Drawer
       opened={opened}
@@ -567,7 +591,7 @@ function SampleEditorDrawer({
       position="bottom"
       size="75%"
       radius="lg"
-      title={sample?.filename ?? "Sample"}
+      title={sample.filename}
       overlayProps={{
         backgroundOpacity: 0.45,
         blur: 2,
@@ -582,22 +606,55 @@ function SampleEditorDrawer({
         },
       }}
     >
-      {sample && (
-        <Stack gap="lg">
+      <Stack gap="lg">
+        <Group gap="xs">
+          <Text size="sm" c="dimmed">
+            {sample.bpm != null
+              ? `${Math.round(sample.bpm)} BPM`
+              : "Unknown BPM"}
+          </Text>
 
-          <Divider />
+          <Text size="sm" c="dimmed" aria-hidden="true">
+            •
+          </Text>
 
-          <MetadataSection
-            label="Purpose"
-            values={sample.purpose ?? []}
-            options={purposeOptions}
-            saving={saving}
-            onChange={(values) =>
-              onPurposeChange(sample.id, values)
-            }
-          />
+          <Text size="sm" c="dimmed">
+            {sample.time_signature ??
+              "Unknown time signature"}
+          </Text>
+        </Group>
+
+        {sample.song && (
+          <Badge
+            variant="light"
+            color="blue"
+          >
+            {sample.song.title}
+          </Badge>
+        )}
+
+        <Divider />
+
+        <Stack gap="sm">
+          {categories.map((category) => (
+            <MetadataSection
+              key={category.id}
+              category={category}
+              selectedTagIds={
+                selectedTagIds(category)
+              }
+              saving={saving}
+              onChange={(tagIds) =>
+                onTagsChange(
+                  sample.id,
+                  category.id,
+                  tagIds
+                )
+              }
+            />
+          ))}
         </Stack>
-      )}
+      </Stack>
     </Drawer>
   );
 }

@@ -79,30 +79,23 @@ class Song(Base):
         back_populates="proposed_song",
     )
 
-class MetadataOption(Base):
-    """An allowed value for an editable sample metadata field."""
+class TagCategory(Base):
+    """A category used to group tags."""
 
-    __tablename__ = "metadata_options"
-    __table_args__ = (
-        UniqueConstraint(
-            "category",
-            "value",
-            name="uq_metadata_option_category_value",
-        ),
-    )
+    __tablename__ = "tag_categories"
 
     id: Mapped[int] = mapped_column(
         Integer,
         primary_key=True,
     )
 
-    category: Mapped[str] = mapped_column(
+    name: Mapped[str] = mapped_column(
         String,
         nullable=False,
-        index=True,
+        unique=True,
     )
 
-    value: Mapped[str] = mapped_column(
+    selection_mode: Mapped[str] = mapped_column(
         String,
         nullable=False,
     )
@@ -117,6 +110,63 @@ class MetadataOption(Base):
         Boolean,
         nullable=False,
         default=True,
+    )
+
+class Tag(Base):
+    """A selectable tag belonging to a category."""
+
+    __tablename__ = "tags"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "category_id",
+            "name",
+            name="uq_tag_category_name",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("tag_categories.id"),
+        nullable=False,
+        index=True,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+    )
+
+    sort_order: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+
+    active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
+
+class SampleTag(Base):
+    """Association between a sample and a tag."""
+
+    __tablename__ = "sample_tags"
+
+    sample_id: Mapped[int] = mapped_column(
+        ForeignKey("samples.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    tag_id: Mapped[int] = mapped_column(
+        ForeignKey("tags.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
     )
 
 class Sample(Base):
@@ -187,21 +237,6 @@ class Sample(Base):
 
     reconciliation_confidence: Mapped[str | None] = mapped_column(
         String,
-        nullable=True,
-    )
-
-    purpose: Mapped[list[str] | None] = mapped_column(
-        JSON,
-        nullable=True,
-    )
-
-    content: Mapped[list[str] | None] = mapped_column(
-        JSON,
-        nullable=True,
-    )
-
-    variant: Mapped[list[str] | None] = mapped_column(
-        JSON,
         nullable=True,
     )
 

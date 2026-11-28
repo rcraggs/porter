@@ -8,39 +8,70 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import MetadataOption, Sample, Song
+from app.models import (
+    Sample,
+    SampleTag,
+    Song,
+    Tag,
+    TagCategory,
+)
 
 from pydantic import BaseModel
-
-
-
-
 
 app = FastAPI(
     title="Music Samples",
 )
 
+class SampleTagsUpdate(BaseModel):
+    tag_ids: list[int]
+
 class SampleSongUpdate(BaseModel):
     song_id: int | None
 
-class SampleUpdate(BaseModel):
-    purpose: list[str]
 
-
-@app.patch("/samples/{sample_id}")
-def update_sample(
+def get_sample_tags(
+    db,
     sample_id: int,
-    update: SampleUpdate,
-) -> dict:
-    """Update editable metadata for a sample."""
-
-    purpose = list(
-        dict.fromkeys(
-            value.strip()
-            for value in update.purpose
-            if value.strip()
+) -> list[dict]:
+    rows = db.execute(
+        select(Tag, TagCategory)
+        .join(
+            SampleTag,
+            SampleTag.tag_id == Tag.id,
         )
-    )
+        .join(
+            TagCategory,
+            Tag.category_id == TagCategory.id,
+        )
+        .where(
+            SampleTag.sample_id == sample_id,
+        )
+        .order_by(
+            TagCategory.sort_order,
+            Tag.sort_order,
+            Tag.name,
+        )
+    ).all()
+
+    return [
+        {
+            "id": tag.id,
+            "name": tag.name,
+            "category_id": category.id,
+            "category": category.name,
+        }
+        for tag, category in rows
+    ]
+
+@app.put("/samples/{sample_id}/tags/{category_id}")
+def update_sample_tags(
+    sample_id: int,
+    category_id: int,
+    update: SampleTagsUpdate,
+) -> dict:
+    """Replace a sample's tag selections for one category."""
+
+    tag_ids = list(dict.fromkeys(update.tag_ids))
 
     with SessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -51,56 +82,111 @@ def update_sample(
                 detail="Sample not found",
             )
 
-        allowed_purposes = set(
-            get_active_metadata_values(
-                db,
-                "purpose",
+        category = db.get(TagCategory, category_id)
+
+        if category is None or not category.active:
+            raise HTTPException(
+                status_code=404,
+                detail="Tag category not found",
             )
-        )
 
-        invalid_purposes = [
-            value
-            for value in purpose
-            if value not in allowed_purposes
-        ]
-
-        if invalid_purposes:
+        if (
+            category.selection_mode == "single"
+            and len(tag_ids) > 1
+        ):
             raise HTTPException(
                 status_code=422,
-                detail={
-                    "message": "Invalid purpose values",
-                    "values": invalid_purposes,
-                },
+                detail=(
+                    f"{category.name} allows only "
+                    "one selected tag"
+                ),
             )
 
-        sample.purpose = purpose
+        tags = []
+
+        if tag_ids:
+            tags = list(
+                db.scalars(
+                    select(Tag).where(
+                        Tag.id.in_(tag_ids)
+                    )
+                ).all()
+            )
+
+            found_ids = {
+                tag.id
+                for tag in tags
+            }
+
+            missing_ids = [
+                tag_id
+                for tag_id in tag_ids
+                if tag_id not in found_ids
+            ]
+
+            if missing_ids:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "message": "Unknown tag IDs",
+                        "tag_ids": missing_ids,
+                    },
+                )
+
+            invalid_tags = [
+                tag.id
+                for tag in tags
+                if (
+                    tag.category_id != category_id
+                    or not tag.active
+                )
+            ]
+
+            if invalid_tags:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "message": (
+                            "Tags do not belong to this "
+                            "active category"
+                        ),
+                        "tag_ids": invalid_tags,
+                    },
+                )
+
+        existing = list(
+            db.scalars(
+                select(SampleTag)
+                .join(
+                    Tag,
+                    SampleTag.tag_id == Tag.id,
+                )
+                .where(
+                    SampleTag.sample_id == sample_id,
+                    Tag.category_id == category_id,
+                )
+            ).all()
+        )
+
+        for sample_tag in existing:
+            db.delete(sample_tag)
+
+        for tag_id in tag_ids:
+            db.add(
+                SampleTag(
+                    sample_id=sample_id,
+                    tag_id=tag_id,
+                )
+            )
 
         db.commit()
-        db.refresh(sample)
 
         return {
-            "id": sample.id,
-            "purpose": sample.purpose or [],
+            "sample_id": sample_id,
+            "category_id": category_id,
+            "tag_ids": tag_ids,
         }
 
-def get_active_metadata_values(
-    db,
-    category: str,
-) -> list[str]:
-    return list(
-        db.scalars(
-            select(MetadataOption.value)
-            .where(
-                MetadataOption.category == category,
-                MetadataOption.active.is_(True),
-            )
-            .order_by(
-                MetadataOption.sort_order,
-                MetadataOption.value,
-            )
-        ).all()
-    )
-    
 @app.patch("/samples/{sample_id}/song")
 def assign_sample_to_song(
     sample_id: int,
@@ -142,31 +228,51 @@ def assign_sample_to_song(
             "song_id": sample.song_id,
         }
 
-@app.get("/metadata/options")
-def get_metadata_options() -> dict[str, list[str]]:
-    """Return active controlled-vocabulary options."""
+@app.get("/tag-categories")
+def get_tag_categories() -> list[dict]:
+    """Return active tag categories and their active tags."""
 
     with SessionLocal() as db:
-        options = db.scalars(
-            select(MetadataOption)
-            .where(MetadataOption.active.is_(True))
+        categories = db.scalars(
+            select(TagCategory)
+            .where(TagCategory.active.is_(True))
             .order_by(
-                MetadataOption.category,
-                MetadataOption.sort_order,
-                MetadataOption.value,
+                TagCategory.sort_order,
+                TagCategory.name,
             )
         ).all()
 
-        result: dict[str, list[str]] = {}
+        result = []
 
-        for option in options:
-            result.setdefault(
-                option.category,
-                [],
-            ).append(option.value)
+        for category in categories:
+            tags = db.scalars(
+                select(Tag)
+                .where(
+                    Tag.category_id == category.id,
+                    Tag.active.is_(True),
+                )
+                .order_by(
+                    Tag.sort_order,
+                    Tag.name,
+                )
+            ).all()
+
+            result.append(
+                {
+                    "id": category.id,
+                    "name": category.name,
+                    "selection_mode": category.selection_mode,
+                    "tags": [
+                        {
+                            "id": tag.id,
+                            "name": tag.name,
+                        }
+                        for tag in tags
+                    ],
+                }
+            )
 
         return result
-
 
 @app.get("/samples/{sample_id}/audio")
 def get_sample_audio(
@@ -301,6 +407,7 @@ def get_samples() -> list[dict]:
                 "id": sample.id,
                 "filename": sample.filename,
                 "created_at": sample.created_at,
+                "tags": get_sample_tags(db, sample.id),
                 "session": (
                     sample.recording_session.session_id
                     if sample.recording_session
@@ -323,9 +430,6 @@ def get_samples() -> list[dict]:
                 "time_signature_confidence": (
                     sample.time_signature_confidence
                 ),
-                "purpose": sample.purpose or [],
-                "content": sample.content or [],
-                "variant": sample.variant or [],
                 "version": sample.version,
                 "analysis_error": sample.analysis_error,
                 "audio_url": (

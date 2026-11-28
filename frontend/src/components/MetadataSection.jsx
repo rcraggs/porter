@@ -9,31 +9,73 @@ import {
 } from "@mantine/core";
 
 export default function MetadataSection({
-  label,
-  values = [],
-  options = [],
+  category,
+  selectedTagIds = [],
   onChange,
   saving = false,
 }) {
+  const isMultiple =
+    category.selection_mode === "multiple";
+
+  function handleChange(value) {
+    if (isMultiple) {
+      onChange(
+        value.map((tagId) => Number(tagId))
+      );
+      return;
+    }
+
+    // For single-select categories, selecting a different
+    // tag replaces the previous selection.
+    if (value === null || value === undefined || value === "") {
+      onChange([]);
+      return;
+    }
+
+    const tagId = Number(value);
+
+    // Clicking the currently selected tag again clears it.
+    if (
+      selectedTagIds.length === 1 &&
+      selectedTagIds[0] === tagId
+    ) {
+      onChange([]);
+      return;
+    }
+
+    onChange([tagId]);
+  }
+
+  const value = isMultiple
+    ? selectedTagIds.map(String)
+    : selectedTagIds.length > 0
+      ? String(selectedTagIds[0])
+      : null;
+
   return (
     <Accordion
       variant="contained"
       radius="md"
     >
-      <Accordion.Item value="metadata">
+      <Accordion.Item
+        value={`category-${category.id}`}
+      >
         <Accordion.Control>
-          <Group justify="space-between" wrap="nowrap">
+          <Group
+            justify="space-between"
+            wrap="nowrap"
+          >
             <Text fw={600}>
-              {label}
+              {category.name}
             </Text>
 
-            {values.length > 0 && (
+            {selectedTagIds.length > 0 && (
               <Badge
                 variant="light"
                 color="blue"
                 size="sm"
               >
-                {values.length}
+                {selectedTagIds.length}
               </Badge>
             )}
           </Group>
@@ -52,27 +94,30 @@ export default function MetadataSection({
             )}
 
             <Chip.Group
-              multiple
-              value={values}
-              onChange={onChange}
+              multiple={isMultiple}
+              value={value}
+              onChange={handleChange}
             >
               <Group gap="sm">
-                {options.map((option) => (
+                {category.tags.map((tag) => (
                   <Chip
-                    key={option}
-                    value={option}
+                    key={tag.id}
+                    value={String(tag.id)}
                     size="md"
                     radius="xl"
                     disabled={saving}
                   >
-                    {option}
+                    {tag.name}
                   </Chip>
                 ))}
               </Group>
             </Chip.Group>
 
-            {options.length === 0 && (
-              <Text size="sm" c="dimmed">
+            {category.tags.length === 0 && (
+              <Text
+                size="sm"
+                c="dimmed"
+              >
                 No options available.
               </Text>
             )}

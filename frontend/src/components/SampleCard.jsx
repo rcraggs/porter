@@ -14,12 +14,15 @@ export default function SampleCard({
   onOpen,
   isPlaying = false,
 }) {
-  const tags = [
-    ...(sample.purpose ?? []),
-    ...(sample.content ?? []),
-    ...(sample.variant ?? []),
-    ...(sample.version ? [sample.version] : []),
-  ];
+  const VISIBLE_CATEGORIES = new Set([
+    "Purpose",
+    "Quality",
+    "Status",
+  ]);
+
+  const tags = (sample.tags ?? []).filter(
+    (tag) => VISIBLE_CATEGORIES.has(tag.category)
+  );
 
   function handlePlay(event) {
     event.stopPropagation();
@@ -120,16 +123,22 @@ export default function SampleCard({
 
             {tags.length > 0 && (
               <Group gap={5}>
-                {tags.map((tag, index) => (
+                {tags.map((tag) => (
                   <Badge
-                    key={`${tag}-${index}`}
+                    key={tag.id}
                     size="xs"
                     radius="xl"
                     variant="light"
-                    color="gray"
+                    color={
+                      tag.category === "Status"
+                        ? "orange"
+                        : tag.category === "Quality"
+                          ? "green"
+                          : "gray"
+                    }
                     tt="none"
                   >
-                    {tag}
+                    {tag.name}
                   </Badge>
                 ))}
               </Group>

@@ -24,6 +24,10 @@ provider = "openai-compatible"
 
 [reconciliation]
 temperature = 0.1
+
+[storage]
+inbox = "/tmp/music-samples/inbox"
+library = "/tmp/music-samples/library"
 """,
     )
 

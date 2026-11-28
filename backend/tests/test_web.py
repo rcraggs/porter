@@ -1,54 +1,35 @@
-"""Tests for web audio routes."""
+"""Tests for the music-samples web routes."""
 
 from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
 import app.web as web
 from app.database import Base
-from app.models import MetadataOption, RecordingSession, Sample
+from app.models import (
+    RecordingSession,
+    Sample,
+    SampleTag,
+    Tag,
+    TagCategory,
+)
 
-@pytest.fixture
-def metadata_options(test_database):
-    TestSessionLocal, _ = test_database
-
-    with TestSessionLocal() as db:
-        db.add_all(
-            [
-                MetadataOption(
-                    category="purpose",
-                    value="Verse",
-                    sort_order=10,
-                    active=True,
-                ),
-                MetadataOption(
-                    category="purpose",
-                    value="Chorus",
-                    sort_order=20,
-                    active=True,
-                ),
-                MetadataOption(
-                    category="purpose",
-                    value="Retired",
-                    sort_order=30,
-                    active=False,
-                ),
-            ]
-        )
-
-        db.commit()
 
 @pytest.fixture
 def test_database(tmp_path, monkeypatch):
+    """Provide an isolated SQLite database for each test."""
+
     database_path = tmp_path / "test.db"
 
     engine = create_engine(
         f"sqlite:///{database_path}",
-        connect_args={"check_same_thread": False},
+        connect_args={
+            "check_same_thread": False,
+        },
     )
 
     Base.metadata.create_all(engine)
@@ -78,7 +59,16 @@ def test_database(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def client(test_database):
+    """Provide a FastAPI test client using the test database."""
+
+    return TestClient(web.app)
+
+
+@pytest.fixture
 def audio_sample(test_database):
+    """Create one sample with a real temporary audio file."""
+
     TestSessionLocal, tmp_path = test_database
 
     audio_path = tmp_path / "sample.mp3"
@@ -124,8 +114,144 @@ def audio_sample(test_database):
 
 
 @pytest.fixture
-def client():
-    return TestClient(web.app)
+def second_audio_sample(test_database):
+    """Create a second sample for multi-sample tests."""
+
+    TestSessionLocal, tmp_path = test_database
+
+    audio_path = tmp_path / "second.mp3"
+    audio_path.write_bytes(b"second sample audio")
+
+    with TestSessionLocal() as db:
+        sample = Sample(
+            filename="second.mp3",
+            path=str(audio_path),
+            created_at=datetime(
+                2026,
+                11,
+                27,
+                11,
+                0,
+                tzinfo=timezone.utc,
+            ),
+        )
+
+        db.add(sample)
+        db.commit()
+        db.refresh(sample)
+
+        return sample.id, audio_path
+
+
+@pytest.fixture
+def tag_data(test_database):
+    """Create representative active and inactive tag data."""
+
+    TestSessionLocal, _ = test_database
+
+    with TestSessionLocal() as db:
+        purpose = TagCategory(
+            name="Purpose",
+            selection_mode="multiple",
+            sort_order=10,
+            active=True,
+        )
+
+        quality = TagCategory(
+            name="Quality",
+            selection_mode="single",
+            sort_order=20,
+            active=True,
+        )
+
+        inactive_category = TagCategory(
+            name="Retired category",
+            selection_mode="multiple",
+            sort_order=30,
+            active=False,
+        )
+
+        db.add_all(
+            [
+                purpose,
+                quality,
+                inactive_category,
+            ]
+        )
+
+        db.flush()
+
+        verse = Tag(
+            category_id=purpose.id,
+            name="Verse",
+            sort_order=10,
+            active=True,
+        )
+
+        chorus = Tag(
+            category_id=purpose.id,
+            name="Chorus",
+            sort_order=20,
+            active=True,
+        )
+
+        inactive_purpose = Tag(
+            category_id=purpose.id,
+            name="Retired purpose",
+            sort_order=30,
+            active=False,
+        )
+
+        great = Tag(
+            category_id=quality.id,
+            name="Great",
+            sort_order=10,
+            active=True,
+        )
+
+        good = Tag(
+            category_id=quality.id,
+            name="Good",
+            sort_order=20,
+            active=True,
+        )
+
+        inactive_category_tag = Tag(
+            category_id=inactive_category.id,
+            name="Retired tag",
+            sort_order=10,
+            active=True,
+        )
+
+        db.add_all(
+            [
+                verse,
+                chorus,
+                inactive_purpose,
+                great,
+                good,
+                inactive_category_tag,
+            ]
+        )
+
+        db.commit()
+
+        return {
+            "purpose_id": purpose.id,
+            "quality_id": quality.id,
+            "inactive_category_id": inactive_category.id,
+            "verse_id": verse.id,
+            "chorus_id": chorus.id,
+            "inactive_purpose_id": inactive_purpose.id,
+            "great_id": great.id,
+            "good_id": good.id,
+            "inactive_category_tag_id": (
+                inactive_category_tag.id
+            ),
+        }
+
+
+# Audio routes
 
 
 def test_full_audio_file(
@@ -139,14 +265,8 @@ def test_full_audio_file(
     )
 
     assert response.status_code == 200
-    assert response.content == (
-        audio_path.read_bytes()
-    )
-
-    assert response.headers[
-        "accept-ranges"
-    ] == "bytes"
-
+    assert response.content == audio_path.read_bytes()
+    assert response.headers["accept-ranges"] == "bytes"
     assert response.headers[
         "content-type"
     ].startswith("audio/mpeg")
@@ -167,18 +287,11 @@ def test_partial_audio_range(
 
     assert response.status_code == 206
     assert response.content == b"56789"
-
     assert response.headers[
         "content-range"
     ] == "bytes 5-9/20"
-
-    assert response.headers[
-        "content-length"
-    ] == "5"
-
-    assert response.headers[
-        "accept-ranges"
-    ] == "bytes"
+    assert response.headers["content-length"] == "5"
+    assert response.headers["accept-ranges"] == "bytes"
 
 
 def test_open_ended_range(
@@ -196,7 +309,6 @@ def test_open_ended_range(
 
     assert response.status_code == 206
     assert response.content == b"fghij"
-
     assert response.headers[
         "content-range"
     ] == "bytes 15-19/20"
@@ -217,15 +329,13 @@ def test_range_end_is_clamped_to_file_size(
 
     assert response.status_code == 206
     assert response.content == b"fghij"
-
     assert response.headers[
         "content-range"
     ] == "bytes 15-19/20"
 
 
-def test_unknown_sample_returns_404(
+def test_unknown_audio_sample_returns_404(
     client,
-    test_database,
 ):
     response = client.get(
         "/samples/999/audio"
@@ -242,7 +352,6 @@ def test_missing_audio_file_returns_404(
     test_database,
 ):
     TestSessionLocal, tmp_path = test_database
-
     missing_path = tmp_path / "missing.mp3"
 
     with TestSessionLocal() as db:
@@ -300,67 +409,428 @@ def test_invalid_ranges_return_416(
 
     assert response.status_code == 416
 
-def test_update_sample_purpose(
+
+# Tag-category routes
+
+
+def test_get_tag_categories(
+    client,
+    tag_data,
+):
+    response = client.get("/tag-categories")
+
+    assert response.status_code == 200
+
+    assert response.json() == [
+        {
+            "id": tag_data["purpose_id"],
+            "name": "Purpose",
+            "selection_mode": "multiple",
+            "tags": [
+                {
+                    "id": tag_data["verse_id"],
+                    "name": "Verse",
+                },
+                {
+                    "id": tag_data["chorus_id"],
+                    "name": "Chorus",
+                },
+            ],
+        },
+        {
+            "id": tag_data["quality_id"],
+            "name": "Quality",
+            "selection_mode": "single",
+            "tags": [
+                {
+                    "id": tag_data["great_id"],
+                    "name": "Great",
+                },
+                {
+                    "id": tag_data["good_id"],
+                    "name": "Good",
+                },
+            ],
+        },
+    ]
+
+
+def test_tag_categories_exclude_inactive_categories(
+    client,
+    tag_data,
+):
+    response = client.get("/tag-categories")
+
+    assert response.status_code == 200
+
+    category_ids = {
+        category["id"]
+        for category in response.json()
+    }
+
+    assert (
+        tag_data["inactive_category_id"]
+        not in category_ids
+    )
+
+
+def test_tag_categories_exclude_inactive_tags(
+    client,
+    tag_data,
+):
+    response = client.get("/tag-categories")
+
+    assert response.status_code == 200
+
+    returned_tag_ids = {
+        tag["id"]
+        for category in response.json()
+        for tag in category["tags"]
+    }
+
+    assert (
+        tag_data["inactive_purpose_id"]
+        not in returned_tag_ids
+    )
+
+
+def test_tag_categories_are_returned_in_sort_order(
+    client,
+    tag_data,
+):
+    response = client.get("/tag-categories")
+
+    assert response.status_code == 200
+
+    assert [
+        category["name"]
+        for category in response.json()
+    ] == [
+        "Purpose",
+        "Quality",
+    ]
+
+
+def test_tags_are_returned_in_sort_order(
+    client,
+    tag_data,
+):
+    response = client.get("/tag-categories")
+
+    purpose = next(
+        category
+        for category in response.json()
+        if category["id"] == tag_data["purpose_id"]
+    )
+
+    assert [
+        tag["name"]
+        for tag in purpose["tags"]
+    ] == [
+        "Verse",
+        "Chorus",
+    ]
+
+
+# Generic sample-tag updating
+
+
+def test_update_sample_tags_multiple(
     client,
     audio_sample,
+    tag_data,
     test_database,
-    metadata_options
 ):
     sample_id, _ = audio_sample
     TestSessionLocal, _ = test_database
 
-    response = client.patch(
-        f"/samples/{sample_id}",
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
         json={
-            "purpose": [
-                "Verse",
-                "Chorus",
+            "tag_ids": [
+                tag_data["verse_id"],
+                tag_data["chorus_id"],
             ],
         },
     )
 
     assert response.status_code == 200
+
     assert response.json() == {
-        "id": sample_id,
-        "purpose": [
-            "Verse",
-            "Chorus",
+        "sample_id": sample_id,
+        "category_id": tag_data["purpose_id"],
+        "tag_ids": [
+            tag_data["verse_id"],
+            tag_data["chorus_id"],
         ],
     }
 
     with TestSessionLocal() as db:
-        sample = db.get(Sample, sample_id)
+        assignments = db.scalars(
+            select(SampleTag)
+            .where(
+                SampleTag.sample_id == sample_id
+            )
+            .order_by(SampleTag.tag_id)
+        ).all()
 
-        assert sample.purpose == [
-            "Verse",
-            "Chorus",
-        ]
+        assert {
+            assignment.tag_id
+            for assignment in assignments
+        } == {
+            tag_data["verse_id"],
+            tag_data["chorus_id"],
+        }
 
 
-def test_update_sample_purpose_can_be_cleared(
+def test_duplicate_tag_ids_are_removed(
     client,
     audio_sample,
+    tag_data,
     test_database,
-    metadata_options,
 ):
     sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
 
-    response = client.patch(
-        f"/samples/{sample_id}",
-        json={"purpose": []},
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["verse_id"],
+                tag_data["verse_id"],
+            ],
+        },
     )
 
     assert response.status_code == 200
-    assert response.json()["purpose"] == []
+    assert response.json()["tag_ids"] == [
+        tag_data["verse_id"],
+    ]
+
+    with TestSessionLocal() as db:
+        assignments = db.scalars(
+            select(SampleTag).where(
+                SampleTag.sample_id == sample_id
+            )
+        ).all()
+
+        assert len(assignments) == 1
 
 
-def test_update_unknown_sample_returns_404(
+def test_update_single_category_with_one_tag(
     client,
+    audio_sample,
+    tag_data,
+):
+    sample_id, _ = audio_sample
+
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["good_id"],
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["tag_ids"] == [
+        tag_data["good_id"],
+    ]
+
+
+def test_single_category_rejects_multiple_tags(
+    client,
+    audio_sample,
+    tag_data,
+):
+    sample_id, _ = audio_sample
+
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["good_id"],
+                tag_data["great_id"],
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Quality allows only one selected tag"
+    )
+
+
+def test_single_category_selection_can_be_replaced(
+    client,
+    audio_sample,
+    tag_data,
     test_database,
 ):
-    response = client.patch(
-        "/samples/999",
-        json={"purpose": ["Verse"]},
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+
+    first_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["good_id"],
+            ],
+        },
+    )
+
+    assert first_response.status_code == 200
+
+    second_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["great_id"],
+            ],
+        },
+    )
+
+    assert second_response.status_code == 200
+
+    with TestSessionLocal() as db:
+        assignments = db.scalars(
+            select(SampleTag)
+            .where(
+                SampleTag.sample_id == sample_id
+            )
+        ).all()
+
+        assert [
+            assignment.tag_id
+            for assignment in assignments
+        ] == [
+            tag_data["great_id"],
+        ]
+
+
+def test_replacing_one_category_preserves_other_categories(
+    client,
+    audio_sample,
+    tag_data,
+    test_database,
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+
+    purpose_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["verse_id"],
+            ],
+        },
+    )
+
+    assert purpose_response.status_code == 200
+
+    quality_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["good_id"],
+            ],
+        },
+    )
+
+    assert quality_response.status_code == 200
+
+    replace_quality_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["great_id"],
+            ],
+        },
+    )
+
+    assert replace_quality_response.status_code == 200
+
+    with TestSessionLocal() as db:
+        assignments = db.scalars(
+            select(SampleTag).where(
+                SampleTag.sample_id == sample_id
+            )
+        ).all()
+
+        assert {
+            assignment.tag_id
+            for assignment in assignments
+        } == {
+            tag_data["verse_id"],
+            tag_data["great_id"],
+        }
+
+
+def test_sample_tags_can_be_cleared(
+    client,
+    audio_sample,
+    tag_data,
+    test_database,
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+
+    initial_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["verse_id"],
+                tag_data["chorus_id"],
+            ],
+        },
+    )
+
+    assert initial_response.status_code == 200
+
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["tag_ids"] == []
+
+    with TestSessionLocal() as db:
+        assignments = db.scalars(
+            select(SampleTag).where(
+                SampleTag.sample_id == sample_id
+            )
+        ).all()
+
+        assert assignments == []
+
+
+def test_update_tags_for_unknown_sample_returns_404(
+    client,
+    tag_data,
+):
+    response = client.put(
+        "/samples/999/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["verse_id"],
+            ],
+        },
     )
 
     assert response.status_code == 404
@@ -368,57 +838,257 @@ def test_update_unknown_sample_returns_404(
         "Sample not found"
     )
 
-def test_get_metadata_options(
-    client,
-    metadata_options,
-):
-    response = client.get("/metadata/options")
 
-    assert response.status_code == 200
-    assert response.json() == {
-        "purpose": [
-            "Verse",
-            "Chorus",
-        ],
-    }
-
-
-def test_update_sample_rejects_unknown_purpose(
+def test_update_tags_for_unknown_category_returns_404(
     client,
     audio_sample,
-    metadata_options,
+    tag_data,
 ):
     sample_id, _ = audio_sample
 
-    response = client.patch(
-        f"/samples/{sample_id}",
+    response = client.put(
+        f"/samples/{sample_id}/tags/999",
         json={
-            "purpose": [
-                "Verse",
-                "Unknown",
+            "tag_ids": [
+                tag_data["verse_id"],
+            ],
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Tag category not found"
+    )
+
+
+def test_update_tags_for_inactive_category_returns_404(
+    client,
+    audio_sample,
+    tag_data,
+):
+    sample_id, _ = audio_sample
+
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['inactive_category_id']}",
+        json={
+            "tag_ids": [
+                tag_data["inactive_category_tag_id"],
+            ],
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Tag category not found"
+    )
+
+
+def test_update_tags_rejects_unknown_tag(
+    client,
+    audio_sample,
+    tag_data,
+):
+    sample_id, _ = audio_sample
+
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [999],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == {
+        "message": "Unknown tag IDs",
+        "tag_ids": [999],
+    }
+
+
+def test_update_tags_rejects_tag_from_wrong_category(
+    client,
+    audio_sample,
+    tag_data,
+):
+    sample_id, _ = audio_sample
+
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["good_id"],
             ],
         },
     )
 
     assert response.status_code == 422
     assert response.json()["detail"] == {
-        "message": "Invalid purpose values",
-        "values": ["Unknown"],
+        "message": (
+            "Tags do not belong to this active category"
+        ),
+        "tag_ids": [
+            tag_data["good_id"],
+        ],
     }
 
 
-def test_update_sample_rejects_inactive_purpose(
+def test_update_tags_rejects_inactive_tag(
     client,
     audio_sample,
-    metadata_options,
+    tag_data,
 ):
     sample_id, _ = audio_sample
 
-    response = client.patch(
-        f"/samples/{sample_id}",
+    response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
         json={
-            "purpose": ["Retired"],
+            "tag_ids": [
+                tag_data["inactive_purpose_id"],
+            ],
         },
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"] == {
+        "message": (
+            "Tags do not belong to this active category"
+        ),
+        "tag_ids": [
+            tag_data["inactive_purpose_id"],
+        ],
+    }
+
+
+def test_failed_tag_update_preserves_existing_assignments(
+    client,
+    audio_sample,
+    tag_data,
+    test_database,
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+
+    initial_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["verse_id"],
+            ],
+        },
+    )
+
+    assert initial_response.status_code == 200
+
+    failed_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [999],
+        },
+    )
+
+    assert failed_response.status_code == 422
+
+    with TestSessionLocal() as db:
+        assignments = db.scalars(
+            select(SampleTag).where(
+                SampleTag.sample_id == sample_id
+            )
+        ).all()
+
+        assert [
+            assignment.tag_id
+            for assignment in assignments
+        ] == [
+            tag_data["verse_id"],
+        ]
+
+
+# Samples list and selected tags
+
+
+def test_samples_include_empty_tags_list(
+    client,
+    audio_sample,
+):
+    sample_id, _ = audio_sample
+
+    response = client.get("/samples")
+
+    assert response.status_code == 200
+
+    sample = next(
+        item
+        for item in response.json()
+        if item["id"] == sample_id
+    )
+
+    assert sample["tags"] == []
+
+
+def test_samples_include_selected_tags(
+    client,
+    audio_sample,
+    tag_data,
+):
+    sample_id, _ = audio_sample
+
+    purpose_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['purpose_id']}",
+        json={
+            "tag_ids": [
+                tag_data["verse_id"],
+                tag_data["chorus_id"],
+            ],
+        },
+    )
+
+    assert purpose_response.status_code == 200
+
+    quality_response = client.put(
+        f"/samples/{sample_id}/tags/"
+        f"{tag_data['quality_id']}",
+        json={
+            "tag_ids": [
+                tag_data["great_id"],
+            ],
+        },
+    )
+
+    assert quality_response.status_code == 200
+
+    response = client.get("/samples")
+
+    assert response.status_code == 200
+
+    sample = next(
+        item
+        for item in response.json()
+        if item["id"] == sample_id
+    )
+
+    assert sample["tags"] == [
+        {
+            "id": tag_data["verse_id"],
+            "name": "Verse",
+            "category_id": tag_data["purpose_id"],
+            "category": "Purpose",
+        },
+        {
+            "id": tag_data["chorus_id"],
+            "name": "Chorus",
+            "category_id": tag_data["purpose_id"],
+            "category": "Purpose",
+        },
+        {
+            "id": tag_data["great_id"],
+            "name": "Great",
+            "category_id": tag_data["quality_id"],
+            "category": "Quality",
+        },
+    ]
