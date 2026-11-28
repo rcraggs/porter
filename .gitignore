@@ -74,4 +74,5 @@ temp/
 *.sqlite
 *.sqlite3
 
-config.toml
+config.*.toml
+!config.example.toml

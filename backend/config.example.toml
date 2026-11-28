@@ -1,19 +1,14 @@
-# Application configuration for music-samples
+[storage]
+inbox = "data/example/inbox"
+library = "data/example/library"
 
 [database]
-url = "sqlite:///music_samples.db"
-
-[storage]
-inbox = "/path/to/inbox"
-library = "/path/to/permanent/library"
-
-[workflow]
-reconcile = true
+url = "sqlite:///data/example/music_samples.db"
 
 [ai]
-url = "http://..."
-model = "..."
+url = "http://localhost:1234/v1"
+model = "qwen/qwen3.5-9b"
 provider = "openai-compatible"
 
 [reconciliation]
-temperature = 0.1
+temperature = 0.2

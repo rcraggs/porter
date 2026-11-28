@@ -50,6 +50,11 @@ class WorkflowDependencies:
         Any,
     ] = shutil.move
 
+    copy: Callable[
+        [str | Path, str | Path],
+        Any,
+    ] = shutil.copy2
+
 
 @dataclass
 class MoveRecord:
@@ -390,6 +395,7 @@ def run_ingest_workflow(
     *,
     library: str | Path | None = None,
     persist: bool = True,
+    keep_source: bool = False,
     dependencies: WorkflowDependencies | None = None,
 ) -> WorkflowResult:
     """Discover, analyse, store and persist new samples.
@@ -460,10 +466,16 @@ def run_ingest_workflow(
         library_path,
     )
 
+    file_operation = (
+        deps.copy
+        if keep_source
+        else deps.move
+    )
+
     moved_files = execute_move_plan(
         persistent_files,
         move_plan,
-        move=deps.move,
+        move=file_operation,
     )
 
     try:
@@ -472,25 +484,44 @@ def run_ingest_workflow(
         )
 
     except Exception as exc:
-        rollback_errors = rollback_moves(
-            move_plan,
-            move=deps.move,
-        )
+        if keep_source:
+            rollback_errors = []
+
+            for record in reversed(move_plan):
+                if not record.completed:
+                    continue
+
+                try:
+                    record.destination.unlink()
+                    record.completed = False
+                except Exception as rollback_exc:
+                    rollback_errors.append(
+                        f"{record.destination}: {rollback_exc}"
+                    )
+        else:
+            rollback_errors = rollback_moves(
+                move_plan,
+                move=deps.move,
+            )
 
         if rollback_errors:
-            details = "; ".join(
-                rollback_errors
-            )
+            details = "; ".join(rollback_errors)
 
             raise WorkflowRollbackError(
                 "Persistence failed and file rollback "
                 f"was incomplete: {details}"
             ) from exc
 
+        if keep_source:
+            raise WorkflowError(
+                "Persistence failed; copied library files "
+                "were removed and source files remain"
+            ) from exc
+
         raise WorkflowError(
             "Persistence failed; moved files were restored"
         ) from exc
-
+        
     return WorkflowResult(
         status="completed",
         files=moved_files,

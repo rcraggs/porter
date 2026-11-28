@@ -1,20 +1,33 @@
 """Application configuration loading."""
 
+import os
 from pathlib import Path
 import tomllib
 
 
-DEFAULT_CONFIG_PATH = (
-    Path(__file__).resolve().parent.parent / "config.toml"
-)
+CONFIG_DIR = Path(__file__).resolve().parent.parent
+
+
+def get_default_config_path() -> Path:
+    """Return the configuration file for the selected environment."""
+
+    environment = os.getenv("MUSIC_SAMPLES_ENV", "dev").strip().lower()
+
+    if not environment:
+        environment = "dev"
+
+    return CONFIG_DIR / f"config.{environment}.toml"
 
 
 def load_config(
-    path: str | Path = DEFAULT_CONFIG_PATH,
+    path: str | Path | None = None,
 ) -> dict:
     """Load and validate application configuration."""
 
-    config_path = Path(path).expanduser().resolve()
+    if path is None:
+        config_path = get_default_config_path()
+    else:
+        config_path = Path(path).expanduser().resolve()
 
     if not config_path.exists():
         raise FileNotFoundError(
@@ -58,6 +71,7 @@ def _validate_config(config: dict) -> None:
         raise ValueError(
             "ai.provider must be openai-compatible"
         )
+
     reconciliation = config.get("reconciliation")
 
     if not isinstance(reconciliation, dict):
@@ -92,4 +106,21 @@ def _validate_config(config: dict) -> None:
     if not database.get("url"):
         raise ValueError(
             "Missing database.url configuration value"
+        )
+
+    storage = config.get("storage")
+
+    if not isinstance(storage, dict):
+        raise ValueError(
+            "Missing [storage] configuration section"
+        )
+
+    if not storage.get("inbox"):
+        raise ValueError(
+            "Missing storage.inbox configuration value"
+        )
+
+    if not storage.get("library"):
+        raise ValueError(
+            "Missing storage.library configuration value"
         )
