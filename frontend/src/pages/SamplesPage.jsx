@@ -567,7 +567,7 @@ function SampleEditorDrawer({
       position="bottom"
       size="75%"
       radius="lg"
-      title="Edit sample"
+      title={sample?.filename ?? "Sample"}
       overlayProps={{
         backgroundOpacity: 0.45,
         blur: 2,
@@ -584,38 +584,6 @@ function SampleEditorDrawer({
     >
       {sample && (
         <Stack gap="lg">
-          <Box>
-            <Title order={3} size="h4">
-              {sample.filename}
-            </Title>
-
-            <Group gap="xs" mt={4}>
-              <Text size="sm" c="dimmed">
-                {sample.bpm != null
-                  ? `${Math.round(sample.bpm)} BPM`
-                  : "Unknown BPM"}
-              </Text>
-
-              <Text size="sm" c="dimmed" aria-hidden="true">
-                •
-              </Text>
-
-              <Text size="sm" c="dimmed">
-                {sample.time_signature ??
-                  "Unknown time signature"}
-              </Text>
-            </Group>
-
-            {sample.song && (
-              <Badge
-                mt="sm"
-                variant="light"
-                color="blue"
-              >
-                {sample.song.title}
-              </Badge>
-            )}
-          </Box>
 
           <Divider />
 
