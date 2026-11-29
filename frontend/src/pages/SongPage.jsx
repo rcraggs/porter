@@ -13,7 +13,7 @@ import {
 } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import SampleCard from "../components/SampleCard";
+import SampleList from "../components/SampleList";
 import StatusIndicator from "../components/StatusIndicator";
 
 function songStatus(song) {
@@ -144,15 +144,14 @@ export default function SongPage() {
 
         <Stack gap="xs">
           <Title order={2} size="h4">Samples</Title>
-          {songSamples.map((sample) => (
-            <SampleCard
-              key={sample.id}
-              sample={sample}
-              onPlay={handlePlay}
-              onOpen={() => {}}
-              isPlaying={playingSample?.id === sample.id && isPlaying}
-            />
-          ))}
+          <SampleList
+            samples={songSamples}
+            onPlay={handlePlay}
+            onOpen={() => {}}
+            playingSampleId={playingSample?.id ?? null}
+            isPlaying={isPlaying}
+            emptyMessage="This song has no samples yet."
+          />
         </Stack>
 
         <audio

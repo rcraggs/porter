@@ -28,6 +28,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MetadataSection from "../components/MetadataSection";
 import SampleCard from "../components/SampleCard";
+import SampleList from "../components/SampleList";
 import StatusIndicator, { getStatusBackground } from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
 import SongPicker from "../components/SongPicker";
@@ -386,18 +387,24 @@ export default function SamplesPage() {
                     showStatusEmoji={showStatusEmoji}
                     showStatusBackground={showStatusBackground}
                   >
-                    {group.samples.map((sample) => (
-                      <DraggableSample key={sample.id} sample={sample} disabled={movingSampleId === sample.id}>
-                        <SampleCard
+                    <SampleList
+                      samples={group.samples}
+                      onPlay={handlePlay}
+                      onOpen={(item) => setSelectedSampleId(item.id)}
+                      playingSampleId={playingSample?.id ?? null}
+                      isPlaying={isPlaying}
+                      showStatusEmoji={showStatusEmoji}
+                      showStatusBackground={showStatusBackground}
+                      renderSample={(sample, card) => (
+                        <DraggableSample
+                          key={sample.id}
                           sample={sample}
-                          onPlay={handlePlay}
-                          onOpen={(item) => setSelectedSampleId(item.id)}
-                          isPlaying={playingSample?.id === sample.id && isPlaying}
-                          showStatusEmoji={showStatusEmoji}
-                          showStatusBackground={showStatusBackground}
-                        />
-                      </DraggableSample>
-                    ))}
+                          disabled={movingSampleId === sample.id}
+                        >
+                          {card}
+                        </DraggableSample>
+                      )}
+                    />
                   </DroppableGroup>
                 ))}
               </Stack>
