@@ -10,6 +10,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
+import { IconPencil } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import MetadataSection from "./MetadataSection";
 

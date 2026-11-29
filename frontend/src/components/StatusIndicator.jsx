@@ -1,32 +1,41 @@
-import { Text } from "@mantine/core";
+import { Box } from "@mantine/core";
+import {
+  IconCheck,
+  IconEyeOff,
+  IconMicrophone,
+  IconMusic,
+  IconPin,
+  IconPlayerPause,
+  IconX,
+} from "@tabler/icons-react";
 
 const STATUS_STYLES = {
   Current: {
-    emoji: "🎵",
+    Icon: IconMusic,
     background: "#F8E58C",
   },
   Recorded: {
-    emoji: "🎙️",
+    Icon: IconMicrophone,
     background: "#ECEFF1",
   },
   Abandoned: {
-    emoji: "⏸️",
+    Icon: IconPlayerPause,
     background: "#E1E4E7",
   },
   Finished: {
-    emoji: "✓",
+    Icon: IconCheck,
     background: "#F2F3F4",
   },
   Pinned: {
-    emoji: "📌",
+    Icon: IconPin,
     background: "#F3B184",
   },
   Hidden: {
-    emoji: "◌",
+    Icon: IconEyeOff,
     background: "#ECEFF1",
   },
   Redundant: {
-    emoji: "×",
+    Icon: IconX,
     background: "#E1E4E7",
   },
 };
@@ -56,17 +65,21 @@ export default function StatusIndicator({
     return null;
   }
 
+  const { Icon } = style;
+
   return (
-    <Text
+    <Box
       component="span"
       aria-label={status}
       title={status}
       style={{
+        display: "inline-flex",
+        alignItems: "center",
         flexShrink: 0,
         lineHeight: 1,
       }}
     >
-      {style.emoji}
-    </Text>
+      <Icon size={18} stroke={1.8} aria-hidden="true" />
+    </Box>
   );
 }

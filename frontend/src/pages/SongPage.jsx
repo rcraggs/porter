@@ -1,65 +1,144 @@
 import {
+  ActionIcon,
   Alert,
   Badge,
   Button,
   Center,
   Container,
+  Drawer,
   Group,
   Loader,
   Paper,
   Stack,
+  Switch,
   Text,
   Title,
 } from "@mantine/core";
+import { IconArrowLeft, IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import SampleFilterDrawer from "../components/SampleFilterDrawer";
 import SampleList from "../components/SampleList";
 import StatusIndicator from "../components/StatusIndicator";
+import { useSampleFilters } from "../context/SampleFilterContext";
 
 function songStatus(song) {
   return (
-    song?.tags?.find((tag) => tag.category === "Song Status")?.name ?? null
+    song?.tags?.find(
+      (tag) => tag.category === "Song Status"
+    )?.name ?? null
   );
 }
 
 export default function SongPage() {
   const { songId } = useParams();
   const navigate = useNavigate();
-  const numericSongId = Number(songId);
+  const {
+    activeFilterCount,
+    filterSamples,
+    filterSongSamples,
+  } = useSampleFilters();
+
+  const [song, setSong] = useState(null);
   const [samples, setSamples] = useState([]);
+  const [candidateSamples, setCandidateSamples] = useState([]);
+  const [tagCategories, setTagCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState(null);
   const [playingSample, setPlayingSample] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [controlsOpened, setControlsOpened] = useState(false);
+  const [showStatusIcons, setShowStatusIcons] = useState(true);
+  const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadSamples() {
+    async function loadPageData() {
+      setLoading(true);
+      setNotFound(false);
+      setError(null);
+
       try {
-        const response = await fetch("/samples", { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error(`Failed to load samples (${response.status})`);
+        const [
+          songResponse,
+          candidatesResponse,
+          categoriesResponse,
+        ] = await Promise.all([
+          fetch(`/songs/${songId}`, { signal: controller.signal }),
+          fetch(`/songs/${songId}/candidates`, {
+            signal: controller.signal,
+          }),
+          fetch("/tag-categories", { signal: controller.signal }),
+        ]);
+
+        if (songResponse.status === 404) {
+          setNotFound(true);
+          return;
         }
-        setSamples(await response.json());
+
+        if (!songResponse.ok) {
+          throw new Error(
+            `Failed to load song (${songResponse.status})`
+          );
+        }
+
+        if (!candidatesResponse.ok) {
+          throw new Error(
+            `Failed to load candidate samples (${candidatesResponse.status})`
+          );
+        }
+
+        if (!categoriesResponse.ok) {
+          throw new Error(
+            `Failed to load tag categories (${categoriesResponse.status})`
+          );
+        }
+
+        const [
+          songData,
+          candidatesData,
+          categoriesData,
+        ] = await Promise.all([
+          songResponse.json(),
+          candidatesResponse.json(),
+          categoriesResponse.json(),
+        ]);
+
+        setSong(songData.song);
+        setSamples(songData.samples);
+        setCandidateSamples(candidatesData.samples);
+        setTagCategories(categoriesData);
       } catch (err) {
-        if (err.name !== "AbortError") setError(err.message);
+        if (err.name !== "AbortError") {
+          setError(err.message);
+        }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
-    loadSamples();
+    loadPageData();
     return () => controller.abort();
-  }, []);
+  }, [songId]);
 
-  const songSamples = useMemo(
-    () => samples.filter((sample) => sample.song?.id === numericSongId),
-    [samples, numericSongId]
+  const visibleSongSamples = useMemo(
+    () => (
+      filterSongSamples
+        ? filterSamples(samples)
+        : samples
+    ),
+    [filterSamples, filterSongSamples, samples]
   );
 
-  const song = songSamples[0]?.song ?? null;
+  const visibleCandidateSamples = useMemo(
+    () => filterSamples(candidateSamples),
+    [candidateSamples, filterSamples]
+  );
 
   function handlePlay(sample) {
     const audio = audioRef.current;
@@ -67,7 +146,9 @@ export default function SongPage() {
 
     if (playingSample?.id === sample.id) {
       if (audio.paused) {
-        audio.play().catch((err) => setError(`Audio playback failed: ${err.message}`));
+        audio.play().catch((err) =>
+          setError(`Audio playback failed: ${err.message}`)
+        );
       } else {
         audio.pause();
       }
@@ -78,7 +159,9 @@ export default function SongPage() {
     setIsPlaying(false);
     audio.src = sample.audio_url;
     audio.load();
-    audio.play().catch((err) => setError(`Audio playback failed: ${err.message}`));
+    audio.play().catch((err) =>
+      setError(`Audio playback failed: ${err.message}`)
+    );
   }
 
   if (loading) {
@@ -92,78 +175,237 @@ export default function SongPage() {
     );
   }
 
-  if (!song) {
+  if (notFound) {
     return (
       <Container size="sm" py="xl">
         <Stack>
-          <Button variant="subtle" onClick={() => navigate(-1)}>← Back</Button>
+          <Button
+            variant="subtle"
+            leftSection={<IconArrowLeft size={18} stroke={1.8} />}
+            onClick={() => navigate(-1)}
+          >
+            Back
+          </Button>
           <Alert color="red" title="Song not found">
-            No samples were found for song {songId}.
+            Song {songId} does not exist.
           </Alert>
         </Stack>
       </Container>
     );
   }
 
+  if (!song) {
+    return (
+      <Container size="sm" py="xl">
+        <Alert color="red" title="Unable to load song">
+          {error ?? "No song data was returned."}
+        </Alert>
+      </Container>
+    );
+  }
+
   return (
-    <Container component="main" size="sm" py={{ base: "md", sm: "xl" }}>
-      <Stack gap="lg">
-        <Group justify="space-between" align="center">
-          <Button variant="subtle" onClick={() => navigate(-1)}>← Back</Button>
-          <Badge variant="light">{songSamples.length} samples</Badge>
-        </Group>
+    <>
+      <Container
+        component="main"
+        size="sm"
+        py={{ base: "md", sm: "xl" }}
+      >
+        <Stack gap="lg">
+          <Group justify="space-between" align="center">
+            <Button
+              variant="subtle"
+              leftSection={<IconArrowLeft size={18} stroke={1.8} />}
+              onClick={() => navigate(-1)}
+            >
+              Back
+            </Button>
 
-        {error && (
-          <Alert color="red" title="Something went wrong" withCloseButton onClose={() => setError(null)}>
-            {error}
-          </Alert>
-        )}
-
-        <Paper withBorder radius="lg" p={{ base: "sm", sm: "md" }}>
-          <Stack gap="xs">
-            <Group gap="xs" wrap="nowrap">
-              <StatusIndicator status={songStatus(song)} />
-              <Title order={1} size="h2">{song.title}</Title>
-            </Group>
             <Group gap="xs">
-              <Text size="sm" c="dimmed">
-                {song.bpm != null ? `${Math.round(song.bpm)} BPM` : "No song BPM"}
-              </Text>
-              {song.created_at && (
-                <>
-                  <Text size="sm" c="dimmed">•</Text>
-                  <Text size="sm" c="dimmed">
-                    {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(song.created_at))}
-                  </Text>
-                </>
-              )}
-            </Group>
-            {song.notes && <Text>{song.notes}</Text>}
-          </Stack>
-        </Paper>
+              <Badge variant="light">
+                {visibleSongSamples.length} {visibleSongSamples.length === 1 ? "sample" : "samples"}
+              </Badge>
 
-        <Stack gap="xs">
-          <Title order={2} size="h4">Samples</Title>
-          <SampleList
-            samples={songSamples}
-            onPlay={handlePlay}
-            onOpen={() => {}}
-            playingSampleId={playingSample?.id ?? null}
-            isPlaying={isPlaying}
-            emptyMessage="This song has no samples yet."
+              <ActionIcon
+                variant={activeFilterCount > 0 ? "light" : "subtle"}
+                size="lg"
+                aria-label={
+                  activeFilterCount > 0
+                    ? `Open controls, ${activeFilterCount} active filters`
+                    : "Open controls"
+                }
+                title="Controls"
+                onClick={() => setControlsOpened(true)}
+              >
+                <IconSettings size={20} stroke={1.8} aria-hidden="true" />
+              </ActionIcon>
+            </Group>
+          </Group>
+
+          {error && (
+            <Alert
+              color="red"
+              title="Something went wrong"
+              withCloseButton
+              onClose={() => setError(null)}
+            >
+              {error}
+            </Alert>
+          )}
+
+          <Paper withBorder radius="lg" p={{ base: "sm", sm: "md" }}>
+            <Stack gap="xs">
+              <Group gap="xs" wrap="nowrap">
+                <StatusIndicator
+                  status={songStatus(song)}
+                  showEmoji={showStatusIcons}
+                />
+                <Title order={1} size="h2">
+                  {song.title}
+                </Title>
+              </Group>
+
+              <Group gap="xs">
+                <Text size="sm" c="dimmed">
+                  {song.bpm != null
+                    ? `${Math.round(song.bpm)} BPM`
+                    : "No song BPM"}
+                </Text>
+
+                {song.created_at && (
+                  <>
+                    <Text size="sm" c="dimmed">•</Text>
+                    <Text size="sm" c="dimmed">
+                      {new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                      }).format(new Date(song.created_at))}
+                    </Text>
+                  </>
+                )}
+              </Group>
+
+              {song.notes && <Text>{song.notes}</Text>}
+            </Stack>
+          </Paper>
+
+          <Stack gap="xs">
+            <Title order={2} size="h4">
+              Samples in this song
+            </Title>
+
+            <SampleList
+              samples={visibleSongSamples}
+              onPlay={handlePlay}
+              onOpen={() => {}}
+              playingSampleId={playingSample?.id ?? null}
+              isPlaying={isPlaying}
+              showStatusEmoji={showStatusIcons}
+              showStatusBackground={showStatusBackground}
+              emptyMessage={
+                filterSongSamples && activeFilterCount > 0
+                  ? "No samples in this song match the current filters."
+                  : "This song has no samples yet."
+              }
+            />
+          </Stack>
+
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
+              <Title order={2} size="h4">
+                Candidate samples
+              </Title>
+              <Badge variant="light">
+                {visibleCandidateSamples.length}
+              </Badge>
+            </Group>
+
+            <SampleList
+              samples={visibleCandidateSamples}
+              onPlay={handlePlay}
+              onOpen={() => {}}
+              playingSampleId={playingSample?.id ?? null}
+              isPlaying={isPlaying}
+              showStatusEmoji={showStatusIcons}
+              showStatusBackground={showStatusBackground}
+              renderSample={(sample, card) => (
+                <Stack key={sample.id} gap={4}>
+                  <Group gap="xs">
+                    <Badge variant="filled" color="blue">
+                      {sample.score}
+                    </Badge>
+                    <Text size="xs" c="dimmed">
+                      {(sample.score_reasons ?? []).join(" · ")}
+                    </Text>
+                  </Group>
+                  {card}
+                </Stack>
+              )}
+              emptyMessage={
+                activeFilterCount > 0
+                  ? "No candidate samples match the current filters."
+                  : "No candidate samples are available."
+              }
+            />
+          </Stack>
+
+          <audio
+            ref={audioRef}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={() => {
+              setIsPlaying(false);
+              setPlayingSample(null);
+            }}
           />
         </Stack>
+      </Container>
 
-        <audio
-          ref={audioRef}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onEnded={() => {
-            setIsPlaying(false);
-            setPlayingSample(null);
-          }}
-        />
-      </Stack>
-    </Container>
+      <Drawer
+        opened={controlsOpened}
+        onClose={() => setControlsOpened(false)}
+        position="right"
+        size="sm"
+        title="Controls"
+      >
+        <Stack gap="xl">
+          <Stack gap="sm">
+            <Title order={3} size="h5">
+              Filters
+            </Title>
+
+            <SampleFilterDrawer
+              opened
+              embedded
+              onClose={() => {}}
+              categories={tagCategories}
+              samples={candidateSamples}
+              showSongSampleToggle
+            />
+          </Stack>
+
+          <Stack gap="sm">
+            <Title order={3} size="h5">
+              Display
+            </Title>
+
+            <Switch
+              label="Show status icons"
+              checked={showStatusIcons}
+              onChange={(event) =>
+                setShowStatusIcons(event.currentTarget.checked)
+              }
+            />
+
+            <Switch
+              label="Show status background colours"
+              checked={showStatusBackground}
+              onChange={(event) =>
+                setShowStatusBackground(event.currentTarget.checked)
+              }
+            />
+          </Stack>
+        </Stack>
+      </Drawer>
+    </>
   );
 }

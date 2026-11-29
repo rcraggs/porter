@@ -7,6 +7,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
+import { IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
 import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
 
 const VISIBLE_CATEGORIES = new Set([
@@ -92,15 +93,11 @@ export default function SampleCard({
           aria-label={`${isPlaying ? "Pause" : "Play"} ${displayTitle}`}
           title={isPlaying ? "Pause sample" : "Play sample"}
         >
-          <Text
-            component="span"
-            fw={700}
-            size="sm"
-            c="blue.7"
-            aria-hidden="true"
-          >
-            {isPlaying ? "❚❚" : "▶"}
-          </Text>
+          {isPlaying ? (
+            <IconPlayerPause size={18} stroke={2} aria-hidden="true" />
+          ) : (
+            <IconPlayerPlay size={18} stroke={2} aria-hidden="true" />
+          )}
         </ActionIcon>
 
         <Box style={{ flex: 1, minWidth: 0 }}>

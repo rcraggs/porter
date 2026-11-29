@@ -12,6 +12,7 @@ import {
   ActionIcon,
   Alert,
   Badge,
+  Button,
   Center,
   Container,
   Drawer,
@@ -24,11 +25,14 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
+import { IconPencil, IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MetadataSection from "../components/MetadataSection";
 import SampleCard from "../components/SampleCard";
 import SampleList from "../components/SampleList";
+import SampleFilterDrawer from "../components/SampleFilterDrawer";
+import { useSampleFilters } from "../context/SampleFilterContext";
 import StatusIndicator, { getStatusBackground } from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
 import SongPicker from "../components/SongPicker";
@@ -53,6 +57,7 @@ export function songStatus(song) {
 
 export default function SamplesPage() {
   const navigate = useNavigate();
+  const { filterSamples, activeFilterCount } = useSampleFilters();
   const [samples, setSamples] = useState([]);
   const [tagCategories, setTagCategories] = useState([]);
   const [songs, setSongs] = useState([]);
@@ -65,7 +70,7 @@ export default function SamplesPage() {
   const [selectedSongId, setSelectedSongId] = useState(null);
   const [savingSample, setSavingSample] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
-  const [settingsOpened, setSettingsOpened] = useState(false);
+  const [controlsOpened, setControlsOpened] = useState(false);
   const [showStatusEmoji, setShowStatusEmoji] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
@@ -112,9 +117,14 @@ export default function SamplesPage() {
     return () => controller.abort();
   }, []);
 
+  const filteredSamples = useMemo(
+    () => filterSamples(samples),
+    [filterSamples, samples]
+  );
+
   const groups = useMemo(() => {
     const grouped = new Map();
-    for (const sample of samples) {
+    for (const sample of filteredSamples) {
       const key = sample.song ? `song:${sample.song.id}` : "unassigned";
       if (!grouped.has(key)) grouped.set(key, { key, song: sample.song, samples: [] });
       grouped.get(key).samples.push(sample);
@@ -128,7 +138,7 @@ export default function SamplesPage() {
       if (statusDifference !== 0) return statusDifference;
       return first.song.title.localeCompare(second.song.title);
     });
-  }, [samples]);
+  }, [filteredSamples]);
 
   function replaceSong(updatedSong) {
     setSamples((current) => current.map((sample) =>
@@ -363,19 +373,29 @@ export default function SamplesPage() {
         <Stack gap="lg">
           <Group justify="flex-end">
             <ActionIcon
+              variant={activeFilterCount > 0 ? "light" : "subtle"}
               size="lg"
-              variant="light"
-              aria-label="Open display settings"
-              title="Display settings"
-              onClick={() => setSettingsOpened(true)}
+              aria-label={
+                activeFilterCount > 0
+                  ? `Open controls, ${activeFilterCount} active filters`
+                  : "Open controls"
+              }
+              title="Controls"
+              onClick={() => setControlsOpened(true)}
             >
-              ⚙
+              <IconSettings size={20} stroke={1.8} aria-hidden="true" />
             </ActionIcon>
           </Group>
 
           {error && <Alert color="red" title="Something went wrong" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
           {groups.length === 0 ? (
-            <Paper withBorder radius="md" p="xl"><Text c="dimmed" ta="center">No samples have been added yet.</Text></Paper>
+            <Paper withBorder radius="md" p="xl">
+              <Text c="dimmed" ta="center">
+                {activeFilterCount > 0
+                  ? "No samples match the current filters."
+                  : "No samples have been added yet."}
+              </Text>
+            </Paper>
           ) : (
             <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
               <Stack gap="lg">
@@ -445,30 +465,43 @@ export default function SamplesPage() {
       />
 
       <Drawer
-        opened={settingsOpened}
-        onClose={() => setSettingsOpened(false)}
+        opened={controlsOpened}
+        onClose={() => setControlsOpened(false)}
         position="right"
-        size="xs"
-        title="Display settings"
+        size="sm"
+        title="Controls"
       >
-        <Stack gap="lg">
-          <Switch
-            label="Show status emojis"
-            description="Show an emoji beside song and sample titles."
-            checked={showStatusEmoji}
-            onChange={(event) =>
-              setShowStatusEmoji(event.currentTarget.checked)
-            }
-          />
+        <Stack gap="xl">
+          <Stack gap="sm">
+            <Title order={3} size="h5">Filters</Title>
+            <SampleFilterDrawer
+              opened
+              embedded
+              onClose={() => {}}
+              categories={tagCategories}
+              samples={samples}
+            />
+          </Stack>
 
-          <Switch
-            label="Show status background colours"
-            description="Tint song groups and sample cards by status."
-            checked={showStatusBackground}
-            onChange={(event) =>
-              setShowStatusBackground(event.currentTarget.checked)
-            }
-          />
+          <Stack gap="sm">
+            <Title order={3} size="h5">Display</Title>
+            <Switch
+              label="Show status icons"
+              description="Show an icon beside song and sample titles."
+              checked={showStatusEmoji}
+              onChange={(event) =>
+                setShowStatusEmoji(event.currentTarget.checked)
+              }
+            />
+            <Switch
+              label="Show status background colours"
+              description="Tint song groups and sample cards by status."
+              checked={showStatusBackground}
+              onChange={(event) =>
+                setShowStatusBackground(event.currentTarget.checked)
+              }
+            />
+          </Stack>
         </Stack>
       </Drawer>
     </>
