@@ -1118,6 +1118,7 @@ def test_update_sample_title_does_not_change_filename_or_path(
         "id": sample_id,
         "title": "Quiet chorus idea",
         "filename": "sample.mp3",
+        "bpm": None,
     }
 
     with TestSessionLocal() as db:
@@ -1166,3 +1167,61 @@ def test_samples_return_editable_title(client, audio_sample):
     )
     assert sample["title"] == "Verse sketch"
     assert sample["filename"] == "sample.mp3"
+
+
+# Editable sample BPM
+
+
+def test_sample_bpm_can_be_overwritten(client, audio_sample, test_database):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        sample.bpm = 123.4
+        db.commit()
+
+    response = client.patch(f"/samples/{sample_id}", json={"bpm": 120})
+    assert response.status_code == 200
+    assert response.json()["bpm"] == 120
+    with TestSessionLocal() as db:
+        assert db.get(Sample, sample_id).bpm == 120
+
+
+def test_sample_bpm_can_be_cleared(client, audio_sample, test_database):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        sample.bpm = 120
+        db.commit()
+
+    response = client.patch(f"/samples/{sample_id}", json={"bpm": None})
+    assert response.status_code == 200
+    assert response.json()["bpm"] is None
+    with TestSessionLocal() as db:
+        assert db.get(Sample, sample_id).bpm is None
+
+
+def test_sample_bpm_rejects_value_outside_controlled_set(client, audio_sample):
+    sample_id, _ = audio_sample
+    response = client.patch(f"/samples/{sample_id}", json={"bpm": 123})
+    assert response.status_code == 400
+    assert response.json()["detail"].startswith("Sample BPM must be one of:")
+
+
+def test_updating_sample_title_preserves_existing_bpm(
+    client,
+    audio_sample,
+    test_database,
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        sample.bpm = 130
+        db.commit()
+
+    response = client.patch(f"/samples/{sample_id}", json={"title": "Renamed"})
+    assert response.status_code == 200
+    assert response.json()["title"] == "Renamed"
+    assert response.json()["bpm"] == 130

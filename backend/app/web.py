@@ -21,6 +21,7 @@ class TagSelectionUpdate(BaseModel):
 
 class SampleUpdate(BaseModel):
     title: str | None = None
+    bpm: float | None = None
 
 
 class SampleSongUpdate(BaseModel):
@@ -279,12 +280,31 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
             raise HTTPException(status_code=404, detail="Sample not found")
         if "title" in update.model_fields_set:
             sample.title = update.title.strip() if update.title else None
+
+        if "bpm" in update.model_fields_set:
+            if (
+                update.bpm is not None
+                and update.bpm not in SONG_BPM_VALUES
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Sample BPM must be one of: "
+                        + ", ".join(
+                            str(value)
+                            for value in SONG_BPM_VALUES
+                        )
+                    ),
+                )
+            sample.bpm = update.bpm
+
         db.commit()
         db.refresh(sample)
         return {
             "id": sample.id,
             "title": sample.title,
             "filename": sample.filename,
+            "bpm": sample.bpm,
         }
 
 

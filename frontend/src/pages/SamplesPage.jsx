@@ -19,6 +19,7 @@ import {
   Group,
   Loader,
   Paper,
+  Select,
   Stack,
   Switch,
   Text,
@@ -46,6 +47,12 @@ export const STATUS_ORDER = {
 };
 
 const NO_STATUS_ORDER = 4;
+const SAMPLE_BPM_OPTIONS = [
+  60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
+].map((value) => ({
+  value: String(value),
+  label: `${value} BPM`,
+}));
 
 export function songStatus(song) {
   return (
@@ -216,7 +223,7 @@ export default function SamplesPage() {
       setSamples((current) =>
         current.map((sample) =>
           sample.id === sampleId
-            ? { ...sample, title: updatedSample.title }
+            ? { ...sample, ...updatedSample }
             : sample
         )
       );
@@ -615,17 +622,35 @@ function SampleEditorDrawer({
           </Text>
         )}
 
-        <Group gap="xs">
+        <Stack gap="xs">
+          <Select
+            label="BPM"
+            description={
+              sample.bpm != null
+                ? `Current stored BPM: ${sample.bpm}`
+                : "No BPM is currently stored"
+            }
+            placeholder="No BPM"
+            data={SAMPLE_BPM_OPTIONS}
+            value={
+              sample.bpm != null
+                ? String(Math.round(sample.bpm / 10) * 10)
+                : null
+            }
+            disabled={saving}
+            clearable
+            allowDeselect
+            onChange={(value) =>
+              onUpdate(sample.id, {
+                bpm: value ? Number(value) : null,
+              })
+            }
+          />
+
           <Text size="sm" c="dimmed">
-            {sample.bpm != null
-              ? `${Math.round(sample.bpm)} BPM`
-              : "Unknown BPM"}
+            Time signature: {sample.time_signature ?? "Unknown"}
           </Text>
-          <Text size="sm" c="dimmed">•</Text>
-          <Text size="sm" c="dimmed">
-            {sample.time_signature ?? "Unknown time signature"}
-          </Text>
-        </Group>
+        </Stack>
 
         <SongPicker
           sample={sample}
