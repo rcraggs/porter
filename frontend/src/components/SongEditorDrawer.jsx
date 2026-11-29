@@ -10,9 +10,10 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPencil } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import MetadataSection from "./MetadataSection";
+
+const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
 
 const SONG_BPM_OPTIONS = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
@@ -34,12 +35,14 @@ export default function SongEditorDrawer({
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [bpm, setBpm] = useState("");
+  const [timeSignature, setTimeSignature] = useState("Unknown");
 
   useEffect(() => {
     setEditingTitle(false);
     setTitle(song?.title ?? "");
     setNotes(song?.notes ?? "");
     setBpm(song?.bpm != null ? String(Math.round(song.bpm / 10) * 10) : "");
+    setTimeSignature(song?.time_signature ?? "Unknown");
   }, [song]);
 
   if (!song) return null;
@@ -112,22 +115,38 @@ export default function SongEditorDrawer({
     >
       <Stack gap="lg">
         <Text size="sm" c="dimmed">Created {created}</Text>
-        <Select
-          label="BPM"
-          placeholder="No BPM"
-          data={SONG_BPM_OPTIONS}
-          value={bpm || null}
-          disabled={saving}
-          clearable
-          allowDeselect
-          onChange={(value) => {
-            setBpm(value ?? "");
-            const numericValue = value ? Number(value) : null;
-            if (numericValue !== song.bpm) {
-              onUpdate(song.id, { bpm: numericValue });
-            }
-          }}
-        />
+        <Group grow wrap="nowrap" align="flex-start">
+          <Select
+            label="BPM"
+            placeholder="No BPM"
+            data={SONG_BPM_OPTIONS}
+            value={bpm || null}
+            disabled={saving}
+            clearable
+            allowDeselect
+            onChange={(value) => {
+              setBpm(value ?? "");
+              const numericValue = value ? Number(value) : null;
+              if (numericValue !== song.bpm) {
+                onUpdate(song.id, { bpm: numericValue });
+              }
+            }}
+          />
+          <Select
+            label="Time signature"
+            data={TIME_SIGNATURE_OPTIONS}
+            value={timeSignature}
+            disabled={saving}
+            allowDeselect={false}
+            onChange={(value) => {
+              const nextValue = value ?? "Unknown";
+              setTimeSignature(nextValue);
+              if (nextValue !== (song.time_signature ?? "Unknown")) {
+                onUpdate(song.id, { time_signature: nextValue });
+              }
+            }}
+          />
+        </Group>
         <Textarea
           label="Notes"
           value={notes}
@@ -147,7 +166,6 @@ export default function SongEditorDrawer({
             />
           ))}
         </Stack>
-        <Button variant="default" onClick={onClose}>Close</Button>
       </Stack>
     </Drawer>
   );

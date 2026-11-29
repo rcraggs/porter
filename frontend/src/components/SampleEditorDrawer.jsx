@@ -8,10 +8,11 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPencil } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import MetadataSection from "./MetadataSection";
 import SongPicker from "./SongPicker";
+
+const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
 
 const SAMPLE_BPM_OPTIONS = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
@@ -54,9 +55,7 @@ export default function SampleEditorDrawer({
 
   async function saveTitle() {
     const trimmed = title.trim();
-    const nextTitle = trimmed && trimmed !== sample.filename
-      ? trimmed
-      : null;
+    const nextTitle = trimmed && trimmed !== sample.filename ? trimmed : null;
 
     if (nextTitle !== (sample.title ?? null)) {
       try {
@@ -75,66 +74,73 @@ export default function SampleEditorDrawer({
       onClose={onClose}
       position="bottom"
       size="75%"
-      radius={0}
+      radius="lg"
       title={
-        editingTitle ? (
-          <TextInput
-            aria-label="Sample title"
-            value={title}
-            autoFocus
-            disabled={saving}
-            onChange={(event) => setTitle(event.target.value)}
-            onBlur={saveTitle}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.currentTarget.blur();
-              }
-              if (event.key === "Escape") {
-                setTitle(displayTitle);
-                setEditingTitle(false);
-              }
-            }}
-          />
-        ) : (
-          <Group gap="xs" wrap="nowrap">
-            <Title
-              order={2}
-              size="h4"
+        <Group gap="md" wrap="nowrap" style={{ width: "100%", minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {editingTitle ? (
+              <TextInput
+                aria-label="Sample title"
+                value={title}
+                autoFocus
+                disabled={saving}
+                onChange={(event) => setTitle(event.target.value)}
+                onBlur={saveTitle}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                  if (event.key === "Escape") {
+                    setTitle(displayTitle);
+                    setEditingTitle(false);
+                  }
+                }}
+              />
+            ) : (
+              <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                <Title
+                  order={2}
+                  size="h4"
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {displayTitle}
+                </Title>
+                <ActionIcon
+                  variant="subtle"
+                  aria-label="Edit sample title"
+                  title="Edit sample title"
+                  onClick={() => setEditingTitle(true)}
+                >
+                  ✎
+                </ActionIcon>
+              </Group>
+            )}
+          </div>
+
+          {sample.title && (
+            <Text
+              size="xs"
+              c="dimmed"
+              truncate="end"
+              title={sample.filename}
               style={{
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                maxWidth: "60%",
+                flexShrink: 1,
                 whiteSpace: "nowrap",
               }}
             >
-              {displayTitle}
-            </Title>
-            <ActionIcon
-              variant="subtle"
-              aria-label="Edit sample title"
-              title="Edit sample title"
-              onClick={() => setEditingTitle(true)}
-            >
-              ✎
-            </ActionIcon>
-          </Group>
-        )
+              File: {sample.filename}
+            </Text>
+          )}
+        </Group>
       }
     >
       <Stack gap="lg">
-        {sample.title && (
-          <Text size="xs" c="dimmed">
-            File: {sample.filename}
-          </Text>
-        )}
-
-        <Stack gap="xs">
+        <Group grow wrap="nowrap" align="flex-start">
           <Select
             label="BPM"
-            description={
-              sample.bpm != null
-                ? `Current stored BPM: ${sample.bpm}`
-                : "No BPM is currently stored"
-            }
             placeholder="No BPM"
             data={SAMPLE_BPM_OPTIONS}
             value={
@@ -152,10 +158,19 @@ export default function SampleEditorDrawer({
             }
           />
 
-          <Text size="sm" c="dimmed">
-            Time signature: {sample.time_signature ?? "Unknown"}
-          </Text>
-        </Stack>
+          <Select
+            label="Time signature"
+            data={TIME_SIGNATURE_OPTIONS}
+            value={sample.time_signature ?? "Unknown"}
+            disabled={saving}
+            allowDeselect={false}
+            onChange={(value) =>
+              onUpdate(sample.id, {
+                time_signature: value ?? "Unknown",
+              })
+            }
+          />
+        </Group>
 
         <SongPicker
           sample={sample}

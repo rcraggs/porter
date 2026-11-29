@@ -181,7 +181,7 @@ export default function SongPage() {
     );
 
     return [
-      { value: "", label: "Any Purpose" },
+      { value: "", label: "Anything" },
       ...(purposeCategory?.tags ?? []).map((tag) => ({
         value: tag.name,
         label: tag.name,
@@ -616,8 +616,7 @@ export default function SongPage() {
             </Group>
 
             <Select
-              label="Looking for"
-              description="Changes recommendation ranking; it does not hide other samples."
+              label="Looking for:"
               data={purposeOptions}
               value={requestedPurpose ?? ""}
               onChange={(value) =>

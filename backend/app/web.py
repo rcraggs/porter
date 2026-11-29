@@ -2,7 +2,6 @@
 
 import mimetypes
 from pathlib import Path
-from random import choice
 
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
@@ -22,6 +21,8 @@ class TagSelectionUpdate(BaseModel):
 
 class SampleUpdate(BaseModel):
     title: str | None = None
+    bpm: float | None = None
+    time_signature: str | None = None
 
 
 class SampleSongUpdate(BaseModel):
@@ -33,6 +34,7 @@ class CreateSongGroupRequest(BaseModel):
 
 
 SONG_BPM_VALUES = tuple(range(60, 161, 10))
+TIME_SIGNATURE_VALUES = ("4/4", "3/4", "6/8", "2/4", "Unknown")
 
 
 def working_bpm(value: float | None) -> int | None:
@@ -46,6 +48,7 @@ class SongUpdate(BaseModel):
     title: str | None = None
     notes: str | None = None
     bpm: float | None = None
+    time_signature: str | None = None
 
 
 def _get_tags(db, association, entity_column, entity_id: int) -> list[dict]:
@@ -82,6 +85,7 @@ def serialise_song(db, song: Song) -> dict:
         "status": song.status,
         "notes": song.notes,
         "bpm": song.bpm,
+        "time_signature": song.time_signature,
         "created_at": song.created_at.isoformat() if song.created_at else None,
         "tags": get_song_tags(db, song.id),
     }
@@ -278,15 +282,20 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         sample = db.get(Sample, sample_id)
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
-        if "title" in update.model_fields_set:
+        fields_set = update.model_fields_set
+
+        if "title" in fields_set:
             sample.title = update.title.strip() if update.title else None
+
+        if "bpm" in fields_set:
+            sample.bpm = update.bpm
+
+        if "time_signature" in fields_set:
+            sample.time_signature = update.time_signature
+
         db.commit()
         db.refresh(sample)
-        return {
-            "id": sample.id,
-            "title": sample.title,
-            "filename": sample.filename,
-        }
+        return serialise_sample(db, sample)
 
 
 @app.patch("/samples/{sample_id}/song")
@@ -333,6 +342,10 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
                     ),
                 )
             song.bpm = update.bpm
+
+        if "time_signature" in fields_set:
+            song.time_signature = update.time_signature
+
         db.commit()
         db.refresh(song)
         return serialise_song(db, song)
@@ -617,6 +630,7 @@ def create_song_from_sample(sample_id: int) -> dict:
             title=title,
             status="provisional",
             bpm=working_bpm(sample.bpm),
+            time_signature=sample.time_signature or "Unknown",
         )
         db.add(song)
         db.flush()
@@ -657,10 +671,14 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
             else None
         )
 
+        samples_by_id = {sample.id: sample for sample in samples}
+        first_sample = samples_by_id[unique_ids[0]]
+
         song = Song(
             title="Untitled",
             status="provisional",
             bpm=initial_bpm,
+            time_signature=first_sample.time_signature or "Unknown",
         )
         db.add(song)
         db.flush()

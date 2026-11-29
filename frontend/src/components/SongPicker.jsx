@@ -31,7 +31,6 @@ function truncateTitle(title) {
   if (title.length <= MAX_REMOVE_TITLE_LENGTH) {
     return title;
   }
-
   return `${title.slice(0, MAX_REMOVE_TITLE_LENGTH)}…`;
 }
 
@@ -44,39 +43,26 @@ export default function SongPicker({
   onCreate,
 }) {
   const [includeInactive, setIncludeInactive] = useState(false);
-
   const availableSongs = useMemo(
     () => [...songs].sort(newestFirst),
     [songs]
   );
-
   const suggestedSongs = useMemo(() => {
     const current = availableSongs
       .filter((song) => songStatus(song) === "Current")
       .sort(newestFirst);
-
     const withoutStatus = availableSongs
       .filter((song) => songStatus(song) === null)
       .sort(newestFirst);
-
     return [...current, ...withoutStatus].slice(0, 6);
   }, [availableSongs]);
-
-  const selectableSongs = useMemo(() => {
-    return availableSongs.filter((song) => {
+  const selectableSongs = useMemo(() =>
+    availableSongs.filter((song) => {
       const status = songStatus(song);
-
-      if (
-        !includeInactive &&
-        (status === "Abandoned" || status === "Finished")
-      ) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [availableSongs, includeInactive]);
-
+      return includeInactive || !["Abandoned", "Finished"].includes(status);
+    }),
+    [availableSongs, includeInactive]
+  );
   if (sample.song) {
     return (
       <Button
@@ -91,37 +77,25 @@ export default function SongPicker({
       </Button>
     );
   }
-
   return (
-    <Paper withBorder radius="md" p="md">
+    <Paper withBorder radius={0} p="md">
       <Stack gap="md">
         {suggestedSongs.length > 0 && (
           <Stack gap="xs">
-            <Text size="sm" fw={600}>
-              Suggested
-            </Text>
-
+            <Text size="sm" fw={600}>Assign to a song...</Text>
             <Group gap="xs" align="center">
               {suggestedSongs.map((song) => (
                 <Button
                   key={song.id}
                   variant="light"
                   size="compact-sm"
+                  radius={0}
                   disabled={busy}
                   onClick={() => onAssign(song)}
                   title={song.title}
-                  style={{
-                    flex: "0 1 auto",
-                    maxWidth: "100%",
-                  }}
+                  style={{ flex: "0 1 auto", maxWidth: "100%" }}
                 >
-                  <Text
-                    component="span"
-                    size="sm"
-                    fw={600}
-                    truncate="end"
-                    style={{ maxWidth: 220 }}
-                  >
+                  <Text component="span" size="sm" fw={600} truncate="end" style={{ maxWidth: 220 }}>
                     {song.title}
                   </Text>
                 </Button>
@@ -129,47 +103,25 @@ export default function SongPicker({
             </Group>
           </Stack>
         )}
-
         <Divider />
-
         <Select
-          label="All songs"
           placeholder="Search for a song"
           searchable
           clearable
           disabled={busy}
-          data={selectableSongs.map((song) => ({
-            value: String(song.id),
-            label: song.title,
-          }))}
+          data={selectableSongs.map((song) => ({ value: String(song.id), label: song.title }))}
           onChange={(value) => {
-            if (!value) {
-              return;
-            }
-
-            const song = songs.find(
-              (item) => item.id === Number(value)
-            );
-
-            if (song) {
-              onAssign(song);
-            }
+            if (!value) return;
+            const song = songs.find((item) => item.id === Number(value));
+            if (song) onAssign(song);
           }}
         />
-
         <Switch
           label="Include abandoned and finished songs"
           checked={includeInactive}
-          onChange={(event) =>
-            setIncludeInactive(event.currentTarget.checked)
-          }
+          onChange={(event) => setIncludeInactive(event.currentTarget.checked)}
         />
-
-        <Button
-          variant="filled"
-          disabled={busy}
-          onClick={onCreate}
-        >
+        <Button variant="filled" disabled={busy} onClick={onCreate}>
           Create new song
         </Button>
       </Stack>
