@@ -8,12 +8,62 @@ import App from "./App.jsx";
 
 const theme = createTheme({
   primaryColor: "blue",
-  defaultRadius: "md",
+  defaultRadius: 0,
   fontFamily:
     "Inter, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
   headings: {
     fontFamily:
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+    fontWeight: "700",
+  },
+  components: {
+    Button: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
+    ActionIcon: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
+    Card: {
+      defaultProps: {
+        radius: 0,
+        shadow: "none",
+      },
+    },
+    Paper: {
+      defaultProps: {
+        radius: 0,
+        shadow: "none",
+      },
+    },
+    Drawer: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
+    Badge: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
+    TextInput: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
+    Textarea: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
+    Select: {
+      defaultProps: {
+        radius: 0,
+      },
+    },
   },
 });
 

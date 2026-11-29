@@ -75,7 +75,7 @@ export default function SampleEditorDrawer({
       onClose={onClose}
       position="bottom"
       size="75%"
-      radius="lg"
+      radius={0}
       title={
         editingTitle ? (
           <TextInput

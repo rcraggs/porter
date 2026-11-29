@@ -6,9 +6,16 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+
+  --swiss-page: #f3f3f1;
+  --swiss-surface: #ffffff;
+  --swiss-text: #151515;
+  --swiss-muted: #646464;
+  --swiss-border: #a7a7a3;
+  --swiss-border-strong: #2c2c2a;
+  --swiss-blue: #0f62fe;
 }
 
 * {
@@ -24,6 +31,8 @@ body,
 
 body {
   margin: 0;
+  color: var(--swiss-text);
+  background: var(--swiss-page);
 }
 
 button,
@@ -35,4 +44,110 @@ textarea {
 
 button {
   touch-action: manipulation;
+}
+
+/* Swiss/technical prototype: precise edges, visible structure, no soft depth. */
+.mantine-Paper-root,
+.mantine-Card-root {
+  box-shadow: none !important;
+}
+
+.mantine-Paper-root[data-with-border],
+.mantine-Card-root[data-with-border] {
+  border-color: var(--swiss-border);
+}
+
+.mantine-Drawer-content {
+  border-left: 1px solid var(--swiss-border-strong);
+}
+
+.mantine-Drawer-header {
+  border-bottom: 1px solid var(--swiss-border);
+}
+
+.mantine-Accordion-item {
+  border-color: var(--swiss-border) !important;
+}
+
+.mantine-Button-root,
+.mantine-ActionIcon-root,
+.mantine-Input-input,
+.mantine-Chip-label,
+.mantine-Badge-root {
+  box-shadow: none !important;
+}
+
+.mantine-Button-root {
+  font-weight: 650;
+}
+
+.mantine-Title-root {
+  letter-spacing: -0.025em;
+}
+
+.mantine-Badge-root {
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.mantine-Input-input:focus,
+.mantine-Input-input:focus-within {
+  border-color: var(--swiss-blue);
+}
+
+/* Keep cards compact and visibly separated without decorative shadows. */
+.sample-card,
+.sample-group {
+  border-color: var(--swiss-border) !important;
+  box-shadow: none !important;
+}
+
+
+/* Square geometry pass: structural surfaces are square everywhere. */
+.mantine-Paper-root,
+.mantine-Card-root,
+.mantine-Drawer-content,
+.mantine-Drawer-header,
+.mantine-Accordion-root,
+.mantine-Accordion-item,
+.mantine-Accordion-control,
+.mantine-Accordion-panel,
+.mantine-Input-input,
+.mantine-Select-input,
+.mantine-TextInput-input,
+.mantine-Textarea-input,
+.mantine-Chip-label,
+.mantine-Badge-root,
+.mantine-Button-root,
+.sample-card,
+.sample-group {
+  border-radius: 0 !important;
+}
+
+/* Keep true action controls round. */
+.sample-card .mantine-ActionIcon-root,
+.mantine-ActionIcon-root[data-round-action="true"] {
+  border-radius: 9999px !important;
+}
+
+/* Square focus geometry too. */
+.mantine-Accordion-control:focus-visible,
+.mantine-Button-root:focus-visible,
+.mantine-Input-input:focus-visible,
+.mantine-Chip-label:focus-visible {
+  border-radius: 0 !important;
+  outline-offset: 2px;
+}
+
+/* Slightly lighter structural rules and more compact controls. */
+.mantine-Accordion-item {
+  overflow: hidden;
+}
+
+.mantine-Accordion-control {
+  min-height: 42px;
+}
+
+.mantine-Drawer-content {
+  overflow: hidden;
 }

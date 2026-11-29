@@ -12,31 +12,31 @@ import {
 const STATUS_STYLES = {
   Current: {
     Icon: IconMusic,
-    background: "#F8E58C",
+    background: "#fcf4c9",
   },
   Recorded: {
     Icon: IconMicrophone,
-    background: "#ECEFF1",
+    background: "#f5f5f3",
   },
   Abandoned: {
     Icon: IconPlayerPause,
-    background: "#E1E4E7",
+    background: "#efefed",
   },
   Finished: {
     Icon: IconCheck,
-    background: "#F2F3F4",
+    background: "#f8f8f6",
   },
   Pinned: {
     Icon: IconPin,
-    background: "#F3B184",
+    background: "#f9dfcb",
   },
   Hidden: {
     Icon: IconEyeOff,
-    background: "#ECEFF1",
+    background: "#f5f5f3",
   },
   Redundant: {
     Icon: IconX,
-    background: "#E1E4E7",
+    background: "#efefed",
   },
 };
 

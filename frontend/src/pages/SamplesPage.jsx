@@ -388,7 +388,7 @@ export default function SamplesPage() {
 
           {error && <Alert color="red" title="Something went wrong" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
           {groups.length === 0 ? (
-            <Paper withBorder radius="md" p="xl">
+            <Paper withBorder radius={0} p="xl">
               <Text c="dimmed" ta="center">
                 {activeFilterCount > 0
                   ? "No samples match the current filters."
@@ -524,7 +524,7 @@ function DroppableGroup({
       component="section"
       className={`sample-group ${isOver ? "drop-target" : ""}`}
       withBorder
-      radius="lg"
+      radius={0}
       p={{ base: "sm", sm: "md" }}
       shadow="xs"
       style={{
@@ -558,7 +558,14 @@ function DroppableGroup({
               </Title>
             </Group>
           ) : <Title order={2} size="h4">Unassigned</Title>}
-          <Badge variant="light" color={group.song ? "blue" : "gray"} circle size="lg">{group.samples.length}</Badge>
+          <Badge
+              variant="light"
+              color={group.song ? "blue" : "gray"}
+              radius={0}
+              size="md"
+            >
+              {group.samples.length}
+            </Badge>
         </Group>
         <Stack gap="xs">{children}</Stack>
       </Stack>

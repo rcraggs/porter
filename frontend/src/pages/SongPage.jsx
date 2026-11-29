@@ -541,7 +541,7 @@ export default function SongPage() {
             </Alert>
           )}
 
-          <Paper withBorder radius="lg" p={{ base: "sm", sm: "md" }}>
+          <Paper withBorder radius={0} p={{ base: "sm", sm: "md" }}>
             <Stack gap="xs">
               <Group gap="xs" wrap="nowrap">
                 <StatusIndicator

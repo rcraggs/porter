@@ -75,9 +75,9 @@ export default function SampleCard({
       className="sample-card"
       component="article"
       withBorder
-      radius="md"
-      padding="sm"
-      shadow="xs"
+      radius={2}
+      padding="xs"
+      shadow="none"
       role="button"
       tabIndex={0}
       aria-label={`Edit ${displayTitle}`}
@@ -91,7 +91,7 @@ export default function SampleCard({
         ),
       }}
     >
-      <Group wrap="nowrap" gap="sm" align="center">
+      <Group wrap="nowrap" gap="xs" align="center">
         <Group gap={5} wrap="nowrap">
           {onAddToSong && (
             <ActionIcon
@@ -134,7 +134,7 @@ export default function SampleCard({
         </Group>
 
         <Box style={{ flex: 1, minWidth: 0 }}>
-          <Stack gap={5}>
+          <Stack gap={3}>
             <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
               <StatusIndicator
                 status={sampleStatus}
@@ -163,6 +163,7 @@ export default function SampleCard({
                       variant="subtle"
                       color="gray"
                       size="sm"
+                      radius="xl"
                       aria-label={`Why ${displayTitle} was recommended`}
                       title="Why this sample?"
                       onClick={(event) => event.stopPropagation()}
@@ -242,7 +243,7 @@ export default function SampleCard({
                   <Badge
                     key={tag.id}
                     size="xs"
-                    radius="xl"
+                    radius={0}
                     variant="light"
                     color={
                       tag.category === "Sample Status"
