@@ -28,6 +28,27 @@ temperature = 0.1
 [storage]
 inbox = "/tmp/music-samples/inbox"
 library = "/tmp/music-samples/library"
+
+[candidate_scoring]
+bpm_exact = 30
+bpm_close = 24
+bpm_near = 15
+bpm_loose = 7
+requested_purpose = 50
+missing_purpose = 15
+untagged_purpose = 10
+existing_purpose = 3
+quality_great = 20
+quality_good = 14
+quality_ok = 7
+quality_untagged = 5
+mood_first_match = 8
+mood_additional_match = 4
+mood_max = 15
+shared_tag = 5
+shared_tag_max = 10
+pinned = 8
+unassigned = 5
 """,
     )
 
@@ -38,6 +59,7 @@ library = "/tmp/music-samples/library"
     assert config["ai"]["model"] == "qwen3.5:9b"
     assert config["ai"]["provider"] == "openai-compatible"
     assert config["reconciliation"]["temperature"] == 0.1
+    assert config["candidate_scoring"]["requested_purpose"] == 50
 
 
 def test_missing_config_file():
@@ -195,5 +217,88 @@ temperature = "low"
     with pytest.raises(
         ValueError,
         match="reconciliation.temperature must be a number",
+    ):
+        load_config(config_path)
+
+VALID_CONFIG_WITH_SCORING = r"""
+[database]
+url = "sqlite:///test.db"
+
+[ai]
+url = "http://localhost:11434"
+model = "qwen3.5:9b"
+provider = "openai-compatible"
+
+[reconciliation]
+temperature = 0.1
+
+[storage]
+inbox = "/tmp/music-samples/inbox"
+library = "/tmp/music-samples/library"
+
+[candidate_scoring]
+bpm_exact = 30
+bpm_close = 24
+bpm_near = 15
+bpm_loose = 7
+requested_purpose = 50
+missing_purpose = 15
+untagged_purpose = 10
+existing_purpose = 3
+quality_great = 20
+quality_good = 14
+quality_ok = 7
+quality_untagged = 5
+mood_first_match = 8
+mood_additional_match = 4
+mood_max = 15
+shared_tag = 5
+shared_tag_max = 10
+pinned = 8
+unassigned = 5
+"""
+
+
+def test_requires_candidate_scoring_section(tmp_path):
+    config_path = write_config(
+        tmp_path,
+        VALID_CONFIG_WITH_SCORING.split("[candidate_scoring]")[0],
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=r"Missing \[candidate_scoring\] configuration section",
+    ):
+        load_config(config_path)
+
+
+def test_rejects_non_numeric_candidate_scoring_value(tmp_path):
+    config_path = write_config(
+        tmp_path,
+        VALID_CONFIG_WITH_SCORING.replace(
+            "requested_purpose = 50",
+            'requested_purpose = "high"',
+        ),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="candidate_scoring.requested_purpose must be a number",
+    ):
+        load_config(config_path)
+
+
+def test_rejects_negative_candidate_scoring_value(tmp_path):
+    config_path = write_config(
+        tmp_path,
+        VALID_CONFIG_WITH_SCORING.replace(
+            "pinned = 8",
+            "pinned = -1",
+        ),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="candidate_scoring.pinned must not be negative",
     ):
         load_config(config_path)

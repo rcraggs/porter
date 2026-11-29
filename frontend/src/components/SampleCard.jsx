@@ -3,11 +3,17 @@ import {
   Badge,
   Box,
   Card,
+  Divider,
   Group,
+  Popover,
   Stack,
   Text,
 } from "@mantine/core";
-import { IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
+import {
+  IconInfoCircle,
+  IconPlayerPause,
+  IconPlayerPlay,
+} from "@tabler/icons-react";
 import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
 
 const VISIBLE_CATEGORIES = new Set([
@@ -37,6 +43,7 @@ export default function SampleCard({
   isPlaying = false,
   showStatusEmoji = true,
   showStatusBackground = true,
+  recommendation = null,
 }) {
   const displayTitle = sample.title?.trim() || sample.filename;
 
@@ -117,6 +124,66 @@ export default function SampleCard({
               >
                 {displayTitle}
               </Text>
+
+              {recommendation && (
+                <Popover
+                  width={300}
+                  position="bottom-end"
+                  withArrow
+                  shadow="md"
+                >
+                  <Popover.Target>
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      size="sm"
+                      aria-label={`Why ${displayTitle} was recommended`}
+                      title="Why this sample?"
+                      onClick={(event) => event.stopPropagation()}
+                      onPointerDown={(event) => event.stopPropagation()}
+                    >
+                      <IconInfoCircle size={17} stroke={1.8} />
+                    </ActionIcon>
+                  </Popover.Target>
+
+                  <Popover.Dropdown
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Stack gap="xs">
+                      <Text fw={600}>Why this sample?</Text>
+
+                      {(recommendation.reasons ?? []).map((reason) => (
+                        <Group
+                          key={reason.label}
+                          justify="space-between"
+                          align="flex-start"
+                          wrap="nowrap"
+                        >
+                          <Stack gap={0} style={{ minWidth: 0 }}>
+                            <Text size="sm" fw={500}>
+                              {reason.label}
+                            </Text>
+                            <Text size="xs" c="dimmed">
+                              {reason.detail}
+                            </Text>
+                          </Stack>
+
+                          <Text size="sm" fw={600}>
+                            +{reason.points}
+                          </Text>
+                        </Group>
+                      ))}
+
+                      <Divider />
+
+                      <Group justify="space-between">
+                        <Text fw={600}>Total</Text>
+                        <Text fw={700}>{recommendation.score}</Text>
+                      </Group>
+                    </Stack>
+                  </Popover.Dropdown>
+                </Popover>
+              )}
             </Group>
 
             <Group gap="xs">

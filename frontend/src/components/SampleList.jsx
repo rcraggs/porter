@@ -9,6 +9,7 @@ export default function SampleList({
   isPlaying = false,
   showStatusEmoji = true,
   showStatusBackground = true,
+  showRecommendationInfo = false,
   renderSample = null,
   emptyMessage = "No samples to show.",
 }) {
@@ -29,11 +30,17 @@ export default function SampleList({
             sample={sample}
             onPlay={onPlay}
             onOpen={onOpen}
-            isPlaying={
-              playingSampleId === sample.id && isPlaying
-            }
+            isPlaying={playingSampleId === sample.id && isPlaying}
             showStatusEmoji={showStatusEmoji}
             showStatusBackground={showStatusBackground}
+            recommendation={
+              showRecommendationInfo
+                ? {
+                    score: sample.score,
+                    reasons: sample.score_reasons ?? [],
+                  }
+                : null
+            }
           />
         );
 

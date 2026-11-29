@@ -74,13 +74,13 @@ def song_data(test_database):
 def test_update_song_title_notes_and_bpm(client, song_data):
     response = client.patch(
         f"/songs/{song_data['song_id']}",
-        json={"title": "Finished title", "notes": "Second verse quieter", "bpm": 112},
+        json={"title": "Finished title", "notes": "Second verse quieter", "bpm": 110},
     )
     assert response.status_code == 200
     body = response.json()
     assert body["title"] == "Finished title"
     assert body["notes"] == "Second verse quieter"
-    assert body["bpm"] == 112
+    assert body["bpm"] == 110
     assert body["created_at"] is not None
     assert body["tags"] == []
 
@@ -105,9 +105,15 @@ def test_song_title_cannot_be_empty(client, song_data, payload):
     assert response.status_code == 400
 
 
-def test_song_bpm_must_be_positive(client, song_data):
-    response = client.patch(f"/songs/{song_data['song_id']}", json={"bpm": 0})
+def test_song_bpm_rejects_value_outside_controlled_set(client, song_data):
+    response = client.patch(
+        f"/songs/{song_data['song_id']}",
+        json={"bpm": 112},
+    )
     assert response.status_code == 400
+    assert response.json()["detail"].startswith(
+        "Song BPM must be one of:"
+    )
 
 
 def test_song_tags_allow_multiple_values(client, song_data):

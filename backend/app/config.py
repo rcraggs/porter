@@ -124,3 +124,42 @@ def _validate_config(config: dict) -> None:
         raise ValueError(
             "Missing storage.library configuration value"
         )
+    scoring = config.get("candidate_scoring")
+    if not isinstance(scoring, dict):
+        raise ValueError(
+            "Missing [candidate_scoring] configuration section"
+        )
+
+    required_scoring_values = (
+        "bpm_exact",
+        "bpm_close",
+        "bpm_near",
+        "bpm_loose",
+        "requested_purpose",
+        "missing_purpose",
+        "untagged_purpose",
+        "existing_purpose",
+        "quality_great",
+        "quality_good",
+        "quality_ok",
+        "quality_untagged",
+        "mood_first_match",
+        "mood_additional_match",
+        "mood_max",
+        "shared_tag",
+        "shared_tag_max",
+        "pinned",
+        "unassigned",
+    )
+
+    for name in required_scoring_values:
+        value = scoring.get(name)
+        if not isinstance(value, (int, float)):
+            raise ValueError(
+                f"candidate_scoring.{name} must be a number"
+            )
+        if value < 0:
+            raise ValueError(
+                f"candidate_scoring.{name} must not be negative"
+            )
+

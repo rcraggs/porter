@@ -3,11 +3,12 @@
 import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.config import load_config
 from app.database import SessionLocal
 from app.models import Sample, SampleTag, Song, SongTag, Tag, TagCategory
 
@@ -28,6 +29,16 @@ class SampleSongUpdate(BaseModel):
 
 class CreateSongGroupRequest(BaseModel):
     sample_ids: list[int]
+
+
+SONG_BPM_VALUES = tuple(range(60, 161, 10))
+
+
+def working_bpm(value: float | None) -> int | None:
+    """Round an analysed BPM to the nearest 10 for matching."""
+    if value is None:
+        return None
+    return int(round(value / 10.0) * 10)
 
 
 class SongUpdate(BaseModel):
@@ -309,10 +320,16 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
         if "notes" in fields_set:
             song.notes = update.notes.strip() if update.notes else None
         if "bpm" in fields_set:
-            if update.bpm is not None and update.bpm <= 0:
+            if (
+                update.bpm is not None
+                and update.bpm not in SONG_BPM_VALUES
+            ):
                 raise HTTPException(
                     status_code=400,
-                    detail="BPM must be greater than zero",
+                    detail=(
+                        "Song BPM must be one of: "
+                        + ", ".join(str(value) for value in SONG_BPM_VALUES)
+                    ),
                 )
             song.bpm = update.bpm
         db.commit()
@@ -351,12 +368,8 @@ def get_song(song_id: int) -> dict:
 
 
 
-QUALITY_POINTS = {
-    "Great": 20,
-    "Good": 14,
-    "OK": 7,
-}
-
+def _candidate_scoring_config() -> dict:
+    return load_config()["candidate_scoring"]
 
 def _tag_names(tags: list[dict], category: str) -> set[str]:
     return {
@@ -366,74 +379,128 @@ def _tag_names(tags: list[dict], category: str) -> set[str]:
     }
 
 
-def _bpm_score(song_bpm: float | None, sample_bpm: float | None) -> tuple[int, str | None]:
-    if song_bpm is None or sample_bpm is None or song_bpm <= 0 or sample_bpm <= 0:
-        return 0, None
+def _bpm_points(
+    song_bpm: float | None,
+    sample_bpm: float | None,
+    scoring: dict,
+) -> int:
+    rounded_song_bpm = working_bpm(song_bpm)
+    rounded_sample_bpm = working_bpm(sample_bpm)
 
-    candidates = [sample_bpm, sample_bpm * 2, sample_bpm / 2]
-    closest = min(abs(candidate - song_bpm) for candidate in candidates)
-    relative = closest / song_bpm
+    if (
+        rounded_song_bpm is None
+        or rounded_sample_bpm is None
+        or rounded_song_bpm <= 0
+        or rounded_sample_bpm <= 0
+    ):
+        return 0
+
+    candidate_bpms = [
+        rounded_sample_bpm,
+        rounded_sample_bpm * 2,
+        rounded_sample_bpm / 2,
+    ]
+    closest = min(
+        abs(candidate - rounded_song_bpm)
+        for candidate in candidate_bpms
+    )
+    relative = closest / rounded_song_bpm
 
     if relative <= 0.02:
-        return 30, "BPM +30"
+        return scoring["bpm_exact"]
     if relative <= 0.05:
-        return 24, "BPM +24"
+        return scoring["bpm_close"]
     if relative <= 0.10:
-        return 15, "BPM +15"
+        return scoring["bpm_near"]
     if relative <= 0.15:
-        return 7, "BPM +7"
-    return 0, None
+        return scoring["bpm_loose"]
+    return 0
 
 
-def _score_candidate(song: Song, song_tags: list[dict], sample: Sample, sample_tags: list[dict]) -> dict:
+def _score_candidate(
+    song: Song,
+    song_tags: list[dict],
+    sample: Sample,
+    sample_tags: list[dict],
+    requested_purpose: str | None = None,
+) -> dict:
+    scoring = _candidate_scoring_config()
+    quality_points_by_name = {
+        "Great": scoring["quality_great"],
+        "Good": scoring["quality_good"],
+        "OK": scoring["quality_ok"],
+    }
+
     score = 0
-    reasons: list[str] = []
+    reasons: list[dict] = []
 
-    bpm_points, bpm_reason = _bpm_score(song.bpm, sample.bpm)
+    bpm_points = _bpm_points(song.bpm, sample.bpm, scoring)
     score += bpm_points
-    if bpm_reason:
-        reasons.append(bpm_reason)
+    if song.bpm is not None and sample.bpm is not None:
+        bpm_detail = (
+            f"sample {sample.bpm:.1f} → {working_bpm(sample.bpm)}; "
+            f"song {working_bpm(song.bpm)} BPM"
+        )
+    elif song.bpm is None:
+        bpm_detail = "Song BPM not set"
+    else:
+        bpm_detail = "Sample BPM unavailable"
+    reasons.append({"label": "BPM", "points": bpm_points, "detail": bpm_detail})
 
     song_purposes = _tag_names(song_tags, "Purpose")
     sample_purposes = _tag_names(sample_tags, "Purpose")
-    if not sample_purposes:
-        score += 10
-        reasons.append("No Purpose +10")
+
+    if requested_purpose and requested_purpose in sample_purposes:
+        purpose_points = scoring["requested_purpose"]
+        purpose_detail = f"Requested Purpose: {requested_purpose}"
+    elif not sample_purposes:
+        purpose_points = scoring["untagged_purpose"]
+        purpose_detail = (
+            f"No Purpose tag; looking for {requested_purpose}"
+            if requested_purpose
+            else "No Purpose tag"
+        )
     else:
         missing = sample_purposes - song_purposes
         if missing:
-            score += 15
-            reasons.append(f"Missing Purpose +15 ({', '.join(sorted(missing))})")
+            purpose_points = scoring["missing_purpose"]
+            purpose_detail = f"Missing from song: {', '.join(sorted(missing))}"
         else:
-            score += 3
-            reasons.append("Purpose already represented +3")
+            purpose_points = scoring["existing_purpose"]
+            purpose_detail = "Purpose already represented"
+
+    score += purpose_points
+    reasons.append({
+        "label": "Purpose",
+        "points": purpose_points,
+        "detail": purpose_detail,
+    })
 
     quality = _tag_names(sample_tags, "Quality")
     if quality:
-        best_quality = max(
-            quality,
-            key=lambda name: QUALITY_POINTS.get(name, 0),
-        )
-        points = QUALITY_POINTS.get(best_quality, 0)
+        best_quality = max(quality, key=lambda name: quality_points_by_name.get(name, 0))
+        quality_points = quality_points_by_name.get(best_quality, 0)
+        quality_detail = best_quality
     else:
-        best_quality = None
-        points = 5
-
-    score += points
-    if best_quality:
-        reasons.append(f"{best_quality} quality +{points}")
-    else:
-        reasons.append("No Quality +5")
+        quality_points = scoring["quality_untagged"]
+        quality_detail = "No Quality tag"
+    score += quality_points
+    reasons.append({"label": "Quality", "points": quality_points, "detail": quality_detail})
 
     song_moods = _tag_names(song_tags, "Mood")
     sample_moods = _tag_names(sample_tags, "Mood")
     shared_moods = song_moods & sample_moods
-    if shared_moods:
-        mood_points = min(15, 8 + (len(shared_moods) - 1) * 4)
-        score += mood_points
-        reasons.append(
-            f"Shared Mood +{mood_points} ({', '.join(sorted(shared_moods))})"
-        )
+    mood_points = min(
+        scoring["mood_max"],
+        scoring["mood_first_match"]
+        + (len(shared_moods) - 1) * scoring["mood_additional_match"],
+    ) if shared_moods else 0
+    score += mood_points
+    reasons.append({
+        "label": "Mood",
+        "points": mood_points,
+        "detail": ", ".join(sorted(shared_moods)) if shared_moods else "No shared Mood",
+    })
 
     shared_other = {
         (tag["category"], tag["name"])
@@ -444,28 +511,45 @@ def _score_candidate(song: Song, song_tags: list[dict], sample: Sample, sample_t
         for tag in song_tags
         if tag["category"] not in {"Purpose", "Quality", "Mood", "Song Status"}
     }
-    if shared_other:
-        other_points = min(10, len(shared_other) * 5)
-        score += other_points
-        reasons.append(f"Shared tags +{other_points}")
+    shared_points = min(
+        scoring["shared_tag_max"],
+        len(shared_other) * scoring["shared_tag"],
+    )
+    score += shared_points
+    reasons.append({
+        "label": "Shared tags",
+        "points": shared_points,
+        "detail": (
+            ", ".join(f"{category}: {name}" for category, name in sorted(shared_other))
+            if shared_other else "No other shared tags"
+        ),
+    })
 
     sample_status = _tag_names(sample_tags, "Sample Status")
-    if "Pinned" in sample_status:
-        score += 8
-        reasons.append("Pinned +8")
+    pinned_points = scoring["pinned"] if "Pinned" in sample_status else 0
+    score += pinned_points
+    reasons.append({
+        "label": "Pinned",
+        "points": pinned_points,
+        "detail": "Pinned sample" if pinned_points else "Not pinned",
+    })
 
-    if sample.song_id is None:
-        score += 5
-        reasons.append("Unassigned +5")
+    unassigned_points = scoring["unassigned"] if sample.song_id is None else 0
+    score += unassigned_points
+    reasons.append({
+        "label": "Unassigned",
+        "points": unassigned_points,
+        "detail": "Not assigned to a song" if unassigned_points else "Already assigned to another song",
+    })
 
-    return {
-        "score": score,
-        "score_reasons": reasons,
-    }
+    return {"score": score, "score_reasons": reasons}
 
 
 @app.get("/songs/{song_id}/candidates")
-def get_song_candidates(song_id: int) -> dict:
+def get_song_candidates(
+    song_id: int,
+    purpose: str | None = Query(default=None),
+) -> dict:
     """Return samples that are not currently assigned to this song."""
 
     with SessionLocal() as db:
@@ -496,6 +580,7 @@ def get_song_candidates(song_id: int) -> dict:
                 song_tags,
                 sample,
                 sample_data["tags"],
+                requested_purpose=purpose,
             )
             sample_data.update(scoring)
             scored_candidates.append(sample_data)
@@ -510,6 +595,7 @@ def get_song_candidates(song_id: int) -> dict:
 
         return {
             "song_id": song_id,
+            "requested_purpose": purpose,
             "samples": scored_candidates,
         }
 

@@ -3,7 +3,7 @@ import {
   Button,
   Drawer,
   Group,
-  NumberInput,
+  Select,
   Stack,
   Text,
   Textarea,
@@ -13,6 +13,13 @@ import {
 import { IconPencil } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import MetadataSection from "./MetadataSection";
+
+const SONG_BPM_OPTIONS = [
+  60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
+].map((value) => ({
+  value: String(value),
+  label: `${value} BPM`,
+}));
 
 export default function SongEditorDrawer({
   song,
@@ -32,7 +39,7 @@ export default function SongEditorDrawer({
     setEditingTitle(false);
     setTitle(song?.title ?? "");
     setNotes(song?.notes ?? "");
-    setBpm(song?.bpm ?? "");
+    setBpm(song?.bpm != null ? String(Math.round(song.bpm / 10) * 10) : "");
   }, [song]);
 
   if (!song) return null;
@@ -105,14 +112,21 @@ export default function SongEditorDrawer({
     >
       <Stack gap="lg">
         <Text size="sm" c="dimmed">Created {created}</Text>
-        <NumberInput
+        <Select
           label="BPM"
-          value={bpm}
-          min={1}
-          decimalScale={1}
+          placeholder="No BPM"
+          data={SONG_BPM_OPTIONS}
+          value={bpm || null}
           disabled={saving}
-          onChange={setBpm}
-          onBlur={saveBpm}
+          clearable
+          allowDeselect
+          onChange={(value) => {
+            setBpm(value ?? "");
+            const numericValue = value ? Number(value) : null;
+            if (numericValue !== song.bpm) {
+              onUpdate(song.id, { bpm: numericValue });
+            }
+          }}
         />
         <Textarea
           label="Notes"

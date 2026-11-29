@@ -9,17 +9,19 @@ import {
   Group,
   Loader,
   Paper,
+  Select,
   Stack,
   Switch,
   Text,
   Title,
 } from "@mantine/core";
-import { IconArrowLeft, IconSettings } from "@tabler/icons-react";
+import { IconArrowLeft, IconPencil, IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
 import SampleList from "../components/SampleList";
 import StatusIndicator from "../components/StatusIndicator";
+import SongEditorDrawer from "../components/SongEditorDrawer";
 import { useSampleFilters } from "../context/SampleFilterContext";
 
 function songStatus(song) {
@@ -42,6 +44,7 @@ export default function SongPage() {
   const [song, setSong] = useState(null);
   const [samples, setSamples] = useState([]);
   const [candidateSamples, setCandidateSamples] = useState([]);
+  const [requestedPurpose, setRequestedPurpose] = useState(null);
   const [tagCategories, setTagCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -49,6 +52,8 @@ export default function SongPage() {
   const [playingSample, setPlayingSample] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [controlsOpened, setControlsOpened] = useState(false);
+  const [songEditorOpened, setSongEditorOpened] = useState(false);
+  const [savingSong, setSavingSong] = useState(false);
   const [showStatusIcons, setShowStatusIcons] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
@@ -68,9 +73,14 @@ export default function SongPage() {
           categoriesResponse,
         ] = await Promise.all([
           fetch(`/songs/${songId}`, { signal: controller.signal }),
-          fetch(`/songs/${songId}/candidates`, {
-            signal: controller.signal,
-          }),
+          fetch(
+            `/songs/${songId}/candidates${
+              requestedPurpose
+                ? `?purpose=${encodeURIComponent(requestedPurpose)}`
+                : ""
+            }`,
+            { signal: controller.signal }
+          ),
           fetch("/tag-categories", { signal: controller.signal }),
         ]);
 
@@ -124,7 +134,7 @@ export default function SongPage() {
 
     loadPageData();
     return () => controller.abort();
-  }, [songId]);
+  }, [songId, requestedPurpose]);
 
   const visibleSongSamples = useMemo(
     () => (
@@ -139,6 +149,72 @@ export default function SongPage() {
     () => filterSamples(candidateSamples),
     [candidateSamples, filterSamples]
   );
+
+  const purposeOptions = useMemo(() => {
+    const purposeCategory = tagCategories.find(
+      (category) => category.name === "Purpose"
+    );
+
+    return [
+      { value: "", label: "Any Purpose" },
+      ...(purposeCategory?.tags ?? []).map((tag) => ({
+        value: tag.name,
+        label: tag.name,
+      })),
+    ];
+  }, [tagCategories]);
+
+  async function updateSong(songIdToUpdate, changes) {
+    setSavingSong(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`/songs/${songIdToUpdate}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update song (${response.status})`);
+      }
+
+      const updatedSong = await response.json();
+      setSong(updatedSong);
+      return updatedSong;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSong(false);
+    }
+  }
+
+  async function updateSongTags(songIdToUpdate, categoryId, tagIds) {
+    setSavingSong(true);
+    setError(null);
+
+    try {
+      const response = await fetch(
+        `/songs/${songIdToUpdate}/tags/${categoryId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tag_ids: tagIds }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Failed to update song tags (${response.status})`);
+      }
+
+      setSong(await response.json());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingSong(false);
+    }
+  }
 
   function handlePlay(sample) {
     const audio = audioRef.current;
@@ -263,6 +339,14 @@ export default function SongPage() {
                 <Title order={1} size="h2">
                   {song.title}
                 </Title>
+                <ActionIcon
+                  variant="subtle"
+                  aria-label="Edit song"
+                  title="Edit song"
+                  onClick={() => setSongEditorOpened(true)}
+                >
+                  <IconPencil size={20} stroke={1.8} aria-hidden="true" />
+                </ActionIcon>
               </Group>
 
               <Group gap="xs">
@@ -319,6 +403,19 @@ export default function SongPage() {
               </Badge>
             </Group>
 
+            <Select
+              label="Looking for"
+              description="Changes recommendation ranking; it does not hide other samples."
+              data={purposeOptions}
+              value={requestedPurpose ?? ""}
+              onChange={(value) =>
+                setRequestedPurpose(value || null)
+              }
+              allowDeselect={false}
+              searchable
+              clearable={false}
+            />
+
             <SampleList
               samples={visibleCandidateSamples}
               onPlay={handlePlay}
@@ -327,19 +424,7 @@ export default function SongPage() {
               isPlaying={isPlaying}
               showStatusEmoji={showStatusIcons}
               showStatusBackground={showStatusBackground}
-              renderSample={(sample, card) => (
-                <Stack key={sample.id} gap={4}>
-                  <Group gap="xs">
-                    <Badge variant="filled" color="blue">
-                      {sample.score}
-                    </Badge>
-                    <Text size="xs" c="dimmed">
-                      {(sample.score_reasons ?? []).join(" · ")}
-                    </Text>
-                  </Group>
-                  {card}
-                </Stack>
-              )}
+              showRecommendationInfo
               emptyMessage={
                 activeFilterCount > 0
                   ? "No candidate samples match the current filters."
@@ -359,6 +444,18 @@ export default function SongPage() {
           />
         </Stack>
       </Container>
+
+      <SongEditorDrawer
+        song={song}
+        opened={songEditorOpened}
+        categories={tagCategories.filter(
+          (category) => category.applies_to_songs
+        )}
+        saving={savingSong}
+        onClose={() => setSongEditorOpened(false)}
+        onUpdate={updateSong}
+        onTagsChange={updateSongTags}
+      />
 
       <Drawer
         opened={controlsOpened}

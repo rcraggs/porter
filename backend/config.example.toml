@@ -12,3 +12,36 @@ provider = "openai-compatible"
 
 [reconciliation]
 temperature = 0.2
+
+[candidate_scoring]
+
+# BPM compatibility
+bpm_exact = 30
+bpm_close = 24
+bpm_near = 15
+bpm_loose = 7
+
+# Purpose
+requested_purpose = 50
+missing_purpose = 15
+untagged_purpose = 10
+existing_purpose = 3
+
+# Quality
+quality_great = 20
+quality_good = 14
+quality_ok = 7
+quality_untagged = 5
+
+# Mood
+mood_first_match = 8
+mood_additional_match = 4
+mood_max = 15
+
+# Other shared tags
+shared_tag = 5
+shared_tag_max = 10
+
+# Sample bonuses
+pinned = 8
+unassigned = 25
