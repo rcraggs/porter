@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   Divider,
   Group,
@@ -88,7 +87,7 @@ export default function SongPicker({
         onClick={onRemove}
         title={`Remove from ${sample.song.title}`}
       >
-        Remove from "{truncateTitle(sample.song.title)}"  
+        Remove from "{truncateTitle(sample.song.title)}"
       </Button>
     );
   }
@@ -102,52 +101,32 @@ export default function SongPicker({
               Suggested
             </Text>
 
-            {suggestedSongs.map((song) => {
-              const status = songStatus(song);
-
-              return (
+            <Group gap="xs" align="center">
+              {suggestedSongs.map((song) => (
                 <Button
                   key={song.id}
                   variant="light"
+                  size="compact-sm"
                   disabled={busy}
                   onClick={() => onAssign(song)}
-                  styles={{
-                    inner: {
-                      width: "100%",
-                      justifyContent: "space-between",
-                    },
-                    label: {
-                      width: "100%",
-                    },
+                  title={song.title}
+                  style={{
+                    flex: "0 1 auto",
+                    maxWidth: "100%",
                   }}
                 >
-                  <Group
-                    justify="space-between"
-                    wrap="nowrap"
-                    w="100%"
-                    gap="md"
+                  <Text
+                    component="span"
+                    size="sm"
+                    fw={600}
+                    truncate="end"
+                    style={{ maxWidth: 220 }}
                   >
-                    <Text
-                      component="span"
-                      fw={600}
-                      truncate="end"
-                      style={{ flex: 1, minWidth: 0 }}
-                    >
-                      {song.title}
-                    </Text>
-
-                    <Badge
-                      size="sm"
-                      variant="light"
-                      color={status ? "blue" : "gray"}
-                      style={{ flexShrink: 0 }}
-                    >
-                      {status ?? "No status"}
-                    </Badge>
-                  </Group>
+                    {song.title}
+                  </Text>
                 </Button>
-              );
-            })}
+              ))}
+            </Group>
           </Stack>
         )}
 

@@ -19,6 +19,7 @@ import { IconArrowLeft, IconPencil, IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
+import SampleEditorDrawer from "../components/SampleEditorDrawer";
 import SampleList from "../components/SampleList";
 import StatusIndicator from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
@@ -44,6 +45,9 @@ export default function SongPage() {
   const [song, setSong] = useState(null);
   const [samples, setSamples] = useState([]);
   const [candidateSamples, setCandidateSamples] = useState([]);
+  const [songs, setSongs] = useState([]);
+  const [selectedSampleId, setSelectedSampleId] = useState(null);
+  const [savingSample, setSavingSample] = useState(false);
   const [requestedPurpose, setRequestedPurpose] = useState(null);
   const [tagCategories, setTagCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +76,7 @@ export default function SongPage() {
           songResponse,
           candidatesResponse,
           categoriesResponse,
+          songsResponse,
         ] = await Promise.all([
           fetch(`/songs/${songId}`, { signal: controller.signal }),
           fetch(
@@ -83,6 +88,7 @@ export default function SongPage() {
             { signal: controller.signal }
           ),
           fetch("/tag-categories", { signal: controller.signal }),
+          fetch("/songs", { signal: controller.signal }),
         ]);
 
         if (songResponse.status === 404) {
@@ -108,20 +114,29 @@ export default function SongPage() {
           );
         }
 
+        if (!songsResponse.ok) {
+          throw new Error(
+            `Failed to load songs (${songsResponse.status})`
+          );
+        }
+
         const [
           songData,
           candidatesData,
           categoriesData,
+          songsData,
         ] = await Promise.all([
           songResponse.json(),
           candidatesResponse.json(),
           categoriesResponse.json(),
+          songsResponse.json(),
         ]);
 
         setSong(songData.song);
         setSamples(songData.samples);
         setCandidateSamples(candidatesData.samples);
         setTagCategories(categoriesData);
+        setSongs(songsData);
       } catch (err) {
         if (err.name !== "AbortError") {
           setError(err.message);
@@ -151,6 +166,15 @@ export default function SongPage() {
     [candidateSamples, filterSamples]
   );
 
+  const allVisibleSamples = useMemo(
+    () => [...samples, ...candidateSamples],
+    [candidateSamples, samples]
+  );
+
+  const selectedSample = allVisibleSamples.find(
+    (sample) => sample.id === selectedSampleId
+  ) ?? null;
+
   const purposeOptions = useMemo(() => {
     const purposeCategory = tagCategories.find(
       (category) => category.name === "Purpose"
@@ -164,6 +188,130 @@ export default function SongPage() {
       })),
     ];
   }, [tagCategories]);
+
+  function replaceSample(updatedSample) {
+    setSamples((current) => current.map((sample) =>
+      sample.id === updatedSample.id
+        ? { ...sample, ...updatedSample }
+        : sample
+    ));
+    setCandidateSamples((current) => current.map((sample) =>
+      sample.id === updatedSample.id
+        ? { ...sample, ...updatedSample }
+        : sample
+    ));
+  }
+
+  async function updateSample(sampleId, changes) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(`/samples/${sampleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to update sample (${response.status})`);
+      }
+      const updatedSample = await response.json();
+      replaceSample(updatedSample);
+      return updatedSample;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function refreshSongSamplesAndCandidates() {
+    const [songResponse, candidatesResponse] = await Promise.all([
+      fetch(`/songs/${songId}`),
+      fetch(
+        `/songs/${songId}/candidates${
+          requestedPurpose
+            ? `?purpose=${encodeURIComponent(requestedPurpose)}`
+            : ""
+        }`
+      ),
+    ]);
+    if (!songResponse.ok || !candidatesResponse.ok) {
+      throw new Error("Failed to refresh samples");
+    }
+    const [songData, candidatesData] = await Promise.all([
+      songResponse.json(),
+      candidatesResponse.json(),
+    ]);
+    setSong(songData.song);
+    setSamples(songData.samples);
+    setCandidateSamples(candidatesData.samples);
+  }
+
+  async function updateSampleTags(sampleId, categoryId, tagIds) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/samples/${sampleId}/tags/${categoryId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tag_ids: tagIds }),
+        }
+      );
+      if (!response.ok) {
+        throw new Error(`Failed to update sample tags (${response.status})`);
+      }
+      await refreshSongSamplesAndCandidates();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function moveSampleToSong(sampleId, targetSong) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(`/samples/${sampleId}/song`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ song_id: targetSong?.id ?? null }),
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to assign sample (${response.status})`);
+      }
+      await refreshSongSamplesAndCandidates();
+      setSelectedSampleId(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function createSongFromSample(sample) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(`/songs/from-sample/${sample.id}`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to create song (${response.status})`);
+      }
+      const result = await response.json();
+      setSongs((current) => [result.song, ...current]);
+      await refreshSongSamplesAndCandidates();
+      setSelectedSampleId(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingSample(false);
+    }
+  }
 
   async function updateSong(songIdToUpdate, changes) {
     setSavingSong(true);
@@ -444,7 +592,7 @@ export default function SongPage() {
             <SampleList
               samples={visibleSongSamples}
               onPlay={handlePlay}
-              onOpen={() => {}}
+              onOpen={(sample) => setSelectedSampleId(sample.id)}
               playingSampleId={playingSample?.id ?? null}
               isPlaying={isPlaying}
               showStatusEmoji={showStatusIcons}
@@ -483,7 +631,7 @@ export default function SongPage() {
             <SampleList
               samples={visibleCandidateSamples}
               onPlay={handlePlay}
-              onOpen={() => {}}
+              onOpen={(sample) => setSelectedSampleId(sample.id)}
               playingSampleId={playingSample?.id ?? null}
               isPlaying={isPlaying}
               showStatusEmoji={showStatusIcons}
@@ -510,6 +658,26 @@ export default function SongPage() {
           />
         </Stack>
       </Container>
+
+      <SampleEditorDrawer
+        sample={selectedSample}
+        opened={selectedSample !== null}
+        saving={savingSample}
+        categories={tagCategories.filter(
+          (category) => category.applies_to_samples
+        )}
+        songs={songs}
+        onClose={() => setSelectedSampleId(null)}
+        onUpdate={updateSample}
+        onTagsChange={updateSampleTags}
+        onAssignSong={(targetSong) =>
+          moveSampleToSong(selectedSample.id, targetSong)
+        }
+        onRemoveSong={() =>
+          moveSampleToSong(selectedSample.id, null)
+        }
+        onCreateSong={() => createSongFromSample(selectedSample)}
+      />
 
       <SongEditorDrawer
         song={song}

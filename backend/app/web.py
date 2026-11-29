@@ -2,6 +2,7 @@
 
 import mimetypes
 from pathlib import Path
+from random import choice
 
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
@@ -21,7 +22,6 @@ class TagSelectionUpdate(BaseModel):
 
 class SampleUpdate(BaseModel):
     title: str | None = None
-    bpm: float | None = None
 
 
 class SampleSongUpdate(BaseModel):
@@ -280,31 +280,12 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
             raise HTTPException(status_code=404, detail="Sample not found")
         if "title" in update.model_fields_set:
             sample.title = update.title.strip() if update.title else None
-
-        if "bpm" in update.model_fields_set:
-            if (
-                update.bpm is not None
-                and update.bpm not in SONG_BPM_VALUES
-            ):
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        "Sample BPM must be one of: "
-                        + ", ".join(
-                            str(value)
-                            for value in SONG_BPM_VALUES
-                        )
-                    ),
-                )
-            sample.bpm = update.bpm
-
         db.commit()
         db.refresh(sample)
         return {
             "id": sample.id,
             "title": sample.title,
             "filename": sample.filename,
-            "bpm": sample.bpm,
         }
 
 
@@ -632,7 +613,11 @@ def create_song_from_sample(sample_id: int) -> dict:
                 detail="Sample already belongs to a song",
             )
         title = Path(sample.filename).stem.strip() or "Untitled"
-        song = Song(title=title, status="provisional")
+        song = Song(
+            title=title,
+            status="provisional",
+            bpm=working_bpm(sample.bpm),
+        )
         db.add(song)
         db.flush()
         sample.song_id = song.id
@@ -661,7 +646,22 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
                 status_code=404,
                 detail="One or more samples were not found",
             )
-        song = Song(title="Untitled", status="provisional")
+        samples_with_bpm = [
+            sample
+            for sample in samples
+            if sample.bpm is not None
+        ]
+        initial_bpm = (
+            working_bpm(choice(samples_with_bpm).bpm)
+            if samples_with_bpm
+            else None
+        )
+
+        song = Song(
+            title="Untitled",
+            status="provisional",
+            bpm=initial_bpm,
+        )
         db.add(song)
         db.flush()
         for sample in samples:
