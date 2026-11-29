@@ -426,6 +426,8 @@ def test_get_tag_categories(
             "id": tag_data["purpose_id"],
             "name": "Purpose",
             "selection_mode": "multiple",
+            "applies_to_samples": True,
+            "applies_to_songs": True,
             "tags": [
                 {
                     "id": tag_data["verse_id"],
@@ -441,6 +443,8 @@ def test_get_tag_categories(
             "id": tag_data["quality_id"],
             "name": "Quality",
             "selection_mode": "single",
+            "applies_to_samples": True,
+            "applies_to_songs": True,
             "tags": [
                 {
                     "id": tag_data["great_id"],
@@ -1092,3 +1096,73 @@ def test_samples_include_selected_tags(
             "category": "Quality",
         },
     ]
+
+# Editable sample titles
+
+
+def test_update_sample_title_does_not_change_filename_or_path(
+    client,
+    audio_sample,
+    test_database,
+):
+    sample_id, audio_path = audio_sample
+    TestSessionLocal, _ = test_database
+
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={"title": "Quiet chorus idea"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": sample_id,
+        "title": "Quiet chorus idea",
+        "filename": "sample.mp3",
+    }
+
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        assert sample.title == "Quiet chorus idea"
+        assert sample.filename == "sample.mp3"
+        assert sample.path == str(audio_path)
+
+
+def test_sample_title_can_be_cleared(client, audio_sample):
+    sample_id, _ = audio_sample
+    client.patch(
+        f"/samples/{sample_id}",
+        json={"title": "Temporary title"},
+    )
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={"title": None},
+    )
+    assert response.status_code == 200
+    assert response.json()["title"] is None
+
+
+def test_update_unknown_sample_returns_404(client):
+    response = client.patch(
+        "/samples/999",
+        json={"title": "Missing"},
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Sample not found"
+
+
+def test_samples_return_editable_title(client, audio_sample):
+    sample_id, _ = audio_sample
+    update_response = client.patch(
+        f"/samples/{sample_id}",
+        json={"title": "Verse sketch"},
+    )
+    assert update_response.status_code == 200
+
+    response = client.get("/samples")
+    assert response.status_code == 200
+    sample = next(
+        item for item in response.json()
+        if item["id"] == sample_id
+    )
+    assert sample["title"] == "Verse sketch"
+    assert sample["filename"] == "sample.mp3"

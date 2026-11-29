@@ -7,30 +7,49 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
+import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
+
+const VISIBLE_CATEGORIES = new Set([
+  "Purpose",
+  "Quality",
+  "Sample Status",
+]);
+
+function formatDuration(seconds) {
+  if (seconds == null || Number.isNaN(Number(seconds))) {
+    return "—";
+  }
+
+  const totalSeconds = Math.max(0, Math.round(Number(seconds)));
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+
+  return minutes > 0
+    ? `${minutes}:${String(remainingSeconds).padStart(2, "0")}`
+    : `${remainingSeconds}s`;
+}
 
 export default function SampleCard({
   sample,
   onPlay,
   onOpen,
   isPlaying = false,
+  showStatusEmoji = true,
+  showStatusBackground = true,
 }) {
-  const VISIBLE_CATEGORIES = new Set([
-    "Purpose",
-    "Quality",
-    "Status",
-  ]);
+  const displayTitle = sample.title?.trim() || sample.filename;
 
-  const tags = (sample.tags ?? []).filter(
-    (tag) => VISIBLE_CATEGORIES.has(tag.category)
+  const tags = (sample.tags ?? []).filter((tag) =>
+    VISIBLE_CATEGORIES.has(tag.category)
   );
+
+  const sampleStatus = (sample.tags ?? []).find(
+    (tag) => tag.category === "Sample Status"
+  )?.name ?? null;
 
   function handlePlay(event) {
     event.stopPropagation();
     onPlay(sample);
-  }
-
-  function handleOpen() {
-    onOpen(sample);
   }
 
   function handleKeyDown(event) {
@@ -50,27 +69,34 @@ export default function SampleCard({
       shadow="xs"
       role="button"
       tabIndex={0}
-      aria-label={`Edit ${sample.filename}`}
-      onClick={handleOpen}
+      aria-label={`Edit ${displayTitle}`}
+      onClick={() => onOpen(sample)}
       onKeyDown={handleKeyDown}
-      style={{ cursor: "pointer" }}
+      style={{
+        cursor: "pointer",
+        backgroundColor: getStatusBackground(
+          sampleStatus,
+          showStatusBackground
+        ),
+      }}
     >
       <Group wrap="nowrap" gap="sm" align="center">
         <ActionIcon
           type="button"
-          size={44}
+          size={36}
           radius="xl"
-          variant={isPlaying ? "light" : "filled"}
+          variant="light"
           color="blue"
           onClick={handlePlay}
           onPointerDown={(event) => event.stopPropagation()}
-          aria-label={`${isPlaying ? "Pause" : "Play"} ${sample.filename}`}
+          aria-label={`${isPlaying ? "Pause" : "Play"} ${displayTitle}`}
           title={isPlaying ? "Pause sample" : "Play sample"}
         >
           <Text
             component="span"
             fw={700}
-            size={isPlaying ? "sm" : "md"}
+            size="sm"
+            c="blue.7"
             aria-hidden="true"
           >
             {isPlaying ? "❚❚" : "▶"}
@@ -79,30 +105,21 @@ export default function SampleCard({
 
         <Box style={{ flex: 1, minWidth: 0 }}>
           <Stack gap={5}>
-            <Group
-              justify="space-between"
-              align="flex-start"
-              wrap="nowrap"
-              gap="xs"
-            >
+            <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+              <StatusIndicator
+                status={sampleStatus}
+                showEmoji={showStatusEmoji}
+              />
+
               <Text
                 fw={650}
                 size="sm"
-                truncate
-                title={sample.filename}
+                truncate="end"
+                title={displayTitle}
                 style={{ flex: 1, minWidth: 0 }}
               >
-                {sample.filename}
+                {displayTitle}
               </Text>
-
-              <Badge
-                size="sm"
-                variant="light"
-                color={sample.song ? "blue" : "gray"}
-                style={{ flexShrink: 0 }}
-              >
-                {sample.song?.title ?? "Unassigned"}
-              </Badge>
             </Group>
 
             <Group gap="xs">
@@ -119,6 +136,14 @@ export default function SampleCard({
               <Text size="xs" c="dimmed">
                 {sample.time_signature ?? "—"}
               </Text>
+
+              <Text size="xs" c="dimmed" aria-hidden="true">
+                •
+              </Text>
+
+              <Text size="xs" c="dimmed">
+                {formatDuration(sample.duration_seconds)}
+              </Text>
             </Group>
 
             {tags.length > 0 && (
@@ -130,7 +155,7 @@ export default function SampleCard({
                     radius="xl"
                     variant="light"
                     color={
-                      tag.category === "Status"
+                      tag.category === "Sample Status"
                         ? "orange"
                         : tag.category === "Quality"
                           ? "green"
