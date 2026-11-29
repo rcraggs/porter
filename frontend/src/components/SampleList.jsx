@@ -10,6 +10,8 @@ export default function SampleList({
   showStatusEmoji = true,
   showStatusBackground = true,
   showRecommendationInfo = false,
+  onAddToSong = null,
+  addingSampleIds = null,
   renderSample = null,
   emptyMessage = "No samples to show.",
 }) {
@@ -41,6 +43,8 @@ export default function SampleList({
                   }
                 : null
             }
+            onAddToSong={onAddToSong}
+            addingToSong={addingSampleIds?.has(sample.id) ?? false}
           />
         );
 

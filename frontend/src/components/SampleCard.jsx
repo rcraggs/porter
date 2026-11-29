@@ -11,6 +11,7 @@ import {
 } from "@mantine/core";
 import {
   IconInfoCircle,
+  IconPlus,
   IconPlayerPause,
   IconPlayerPlay,
 } from "@tabler/icons-react";
@@ -44,6 +45,8 @@ export default function SampleCard({
   showStatusEmoji = true,
   showStatusBackground = true,
   recommendation = null,
+  onAddToSong = null,
+  addingToSong = false,
 }) {
   const displayTitle = sample.title?.trim() || sample.filename;
 
@@ -89,23 +92,46 @@ export default function SampleCard({
       }}
     >
       <Group wrap="nowrap" gap="sm" align="center">
-        <ActionIcon
-          type="button"
-          size={36}
-          radius="xl"
-          variant="light"
-          color="blue"
-          onClick={handlePlay}
-          onPointerDown={(event) => event.stopPropagation()}
-          aria-label={`${isPlaying ? "Pause" : "Play"} ${displayTitle}`}
-          title={isPlaying ? "Pause sample" : "Play sample"}
-        >
-          {isPlaying ? (
-            <IconPlayerPause size={18} stroke={2} aria-hidden="true" />
-          ) : (
-            <IconPlayerPlay size={18} stroke={2} aria-hidden="true" />
+        <Group gap={5} wrap="nowrap">
+          {onAddToSong && (
+            <ActionIcon
+              type="button"
+              size={32}
+              radius="xl"
+              variant="subtle"
+              color="gray"
+              loading={addingToSong}
+              disabled={addingToSong}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAddToSong(sample);
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              aria-label={`Add ${displayTitle} to song`}
+              title="Add to song"
+            >
+              <IconPlus size={18} stroke={2} aria-hidden="true" />
+            </ActionIcon>
           )}
-        </ActionIcon>
+
+          <ActionIcon
+            type="button"
+            size={36}
+            radius="xl"
+            variant="light"
+            color="blue"
+            onClick={handlePlay}
+            onPointerDown={(event) => event.stopPropagation()}
+            aria-label={`${isPlaying ? "Pause" : "Play"} ${displayTitle}`}
+            title={isPlaying ? "Pause sample" : "Play sample"}
+          >
+            {isPlaying ? (
+              <IconPlayerPause size={18} stroke={2} aria-hidden="true" />
+            ) : (
+              <IconPlayerPlay size={18} stroke={2} aria-hidden="true" />
+            )}
+          </ActionIcon>
+        </Group>
 
         <Box style={{ flex: 1, minWidth: 0 }}>
           <Stack gap={5}>

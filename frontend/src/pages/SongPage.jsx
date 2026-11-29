@@ -54,6 +54,7 @@ export default function SongPage() {
   const [controlsOpened, setControlsOpened] = useState(false);
   const [songEditorOpened, setSongEditorOpened] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
+  const [addingSampleIds, setAddingSampleIds] = useState(() => new Set());
   const [showStatusIcons, setShowStatusIcons] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
@@ -213,6 +214,69 @@ export default function SongPage() {
       setError(err.message);
     } finally {
       setSavingSong(false);
+    }
+  }
+
+  async function reloadCandidates() {
+    const response = await fetch(
+      `/songs/${songId}/candidates${
+        requestedPurpose
+          ? `?purpose=${encodeURIComponent(requestedPurpose)}`
+          : ""
+      }`
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to reload candidate samples (${response.status})`
+      );
+    }
+
+    const data = await response.json();
+    setCandidateSamples(data.samples);
+  }
+
+  async function addSampleToSong(sample) {
+    if (addingSampleIds.has(sample.id)) {
+      return;
+    }
+
+    setAddingSampleIds((current) => {
+      const next = new Set(current);
+      next.add(sample.id);
+      return next;
+    });
+    setError(null);
+
+    try {
+      const response = await fetch(`/samples/${sample.id}/song`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ song_id: song.id }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to add sample (${response.status})`);
+      }
+
+      setSamples((current) => [
+        { ...sample, song },
+        ...current.filter((item) => item.id !== sample.id),
+      ]);
+
+      setCandidateSamples((current) =>
+        current.filter((item) => item.id !== sample.id)
+      );
+
+      await reloadCandidates();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAddingSampleIds((current) => {
+        const next = new Set(current);
+        next.delete(sample.id);
+        return next;
+      });
     }
   }
 
@@ -425,6 +489,8 @@ export default function SongPage() {
               showStatusEmoji={showStatusIcons}
               showStatusBackground={showStatusBackground}
               showRecommendationInfo
+                            onAddToSong={addSampleToSong}
+              addingSampleIds={addingSampleIds}
               emptyMessage={
                 activeFilterCount > 0
                   ? "No candidate samples match the current filters."
