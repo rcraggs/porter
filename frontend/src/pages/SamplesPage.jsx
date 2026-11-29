@@ -25,6 +25,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import MetadataSection from "../components/MetadataSection";
 import SampleCard from "../components/SampleCard";
 import StatusIndicator, { getStatusBackground } from "../components/StatusIndicator";
@@ -50,6 +51,7 @@ export function songStatus(song) {
 }
 
 export default function SamplesPage() {
+  const navigate = useNavigate();
   const [samples, setSamples] = useState([]);
   const [tagCategories, setTagCategories] = useState([]);
   const [songs, setSongs] = useState([]);
@@ -380,7 +382,7 @@ export default function SamplesPage() {
                   <DroppableGroup
                     key={group.key}
                     group={group}
-                    onOpenSong={setSelectedSongId}
+                    onOpenSong={(songId) => navigate(`/songs/${songId}`)}
                     showStatusEmoji={showStatusEmoji}
                     showStatusBackground={showStatusBackground}
                   >

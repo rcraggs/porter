@@ -88,7 +88,7 @@ export default function SongPicker({
         onClick={onRemove}
         title={`Remove from ${sample.song.title}`}
       >
-        Remove from "{truncateTitle(sample.song.title)}"
+        Remove from "{truncateTitle(sample.song.title)}"  
       </Button>
     );
   }
