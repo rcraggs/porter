@@ -2,6 +2,7 @@
 
 import mimetypes
 from pathlib import Path
+from random import choice
 
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
@@ -23,6 +24,8 @@ class SampleUpdate(BaseModel):
     title: str | None = None
     bpm: float | None = None
     time_signature: str | None = None
+    preview_start_seconds: float | None = None
+    preview_end_seconds: float | None = None
 
 
 class SampleSongUpdate(BaseModel):
@@ -106,6 +109,8 @@ def serialise_sample(db, sample: Sample) -> dict:
         "song": serialise_song(db, sample.song) if sample.song else None,
         "duration_seconds": sample.duration_seconds,
         "music_start_seconds": sample.music_start_seconds,
+        "preview_start_seconds": sample.preview_start_seconds,
+        "preview_end_seconds": sample.preview_end_seconds,
         "bpm": sample.bpm,
         "beat_confidence": sample.beat_confidence,
         "time_signature": sample.time_signature,
@@ -288,10 +293,77 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
             sample.title = update.title.strip() if update.title else None
 
         if "bpm" in fields_set:
+            if (
+                update.bpm is not None
+                and update.bpm not in SONG_BPM_VALUES
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Sample BPM must be one of: "
+                        + ", ".join(
+                            str(value)
+                            for value in SONG_BPM_VALUES
+                        )
+                    ),
+                )
             sample.bpm = update.bpm
 
         if "time_signature" in fields_set:
             sample.time_signature = update.time_signature
+
+        preview_fields = {
+            "preview_start_seconds",
+            "preview_end_seconds",
+        }
+        if fields_set & preview_fields:
+            next_start = (
+                update.preview_start_seconds
+                if "preview_start_seconds" in fields_set
+                else sample.preview_start_seconds
+            )
+            next_end = (
+                update.preview_end_seconds
+                if "preview_end_seconds" in fields_set
+                else sample.preview_end_seconds
+            )
+            effective_start = (
+                next_start
+                if next_start is not None
+                else sample.music_start_seconds or 0.0
+            )
+            effective_end = (
+                next_end
+                if next_end is not None
+                else sample.duration_seconds
+            )
+
+            if effective_start < 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Preview start must not be negative",
+                )
+            if effective_end is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Preview end requires a known sample duration",
+                )
+            if (
+                sample.duration_seconds is not None
+                and effective_end > sample.duration_seconds
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Preview end must not exceed sample duration",
+                )
+            if effective_end - effective_start < 0.25:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Preview must be at least 0.25 seconds long",
+                )
+
+            sample.preview_start_seconds = next_start
+            sample.preview_end_seconds = next_end
 
         db.commit()
         db.refresh(sample)

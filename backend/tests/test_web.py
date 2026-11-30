@@ -104,6 +104,8 @@ def audio_sample(test_database):
                 tzinfo=timezone.utc,
             ),
             session_id=recording_session.id,
+            duration_seconds=20.0,
+            music_start_seconds=1.5,
         )
 
         db.add(sample)
@@ -1114,12 +1116,11 @@ def test_update_sample_title_does_not_change_filename_or_path(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "id": sample_id,
-        "title": "Quiet chorus idea",
-        "filename": "sample.mp3",
-        "bpm": None,
-    }
+    body = response.json()
+    assert body["id"] == sample_id
+    assert body["title"] == "Quiet chorus idea"
+    assert body["filename"] == "sample.mp3"
+    assert body["bpm"] is None
 
     with TestSessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -1225,3 +1226,76 @@ def test_updating_sample_title_preserves_existing_bpm(
     assert response.status_code == 200
     assert response.json()["title"] == "Renamed"
     assert response.json()["bpm"] == 130
+
+
+# Editable sample preview range
+
+
+def test_sample_preview_range_can_be_saved(client, audio_sample, test_database):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={
+            "preview_start_seconds": 3.25,
+            "preview_end_seconds": 14.75,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["preview_start_seconds"] == 3.25
+    assert response.json()["preview_end_seconds"] == 14.75
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        assert sample.preview_start_seconds == 3.25
+        assert sample.preview_end_seconds == 14.75
+
+
+def test_sample_preview_range_can_be_reset(client, audio_sample):
+    sample_id, _ = audio_sample
+    client.patch(
+        f"/samples/{sample_id}",
+        json={"preview_start_seconds": 3.0, "preview_end_seconds": 10.0},
+    )
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={"preview_start_seconds": None, "preview_end_seconds": None},
+    )
+    assert response.status_code == 200
+    assert response.json()["preview_start_seconds"] is None
+    assert response.json()["preview_end_seconds"] is None
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "detail"),
+    [
+        (-1.0, 5.0, "Preview start must not be negative"),
+        (5.0, 5.1, "Preview must be at least 0.25 seconds long"),
+        (5.0, 21.0, "Preview end must not exceed sample duration"),
+        (10.0, 5.0, "Preview must be at least 0.25 seconds long"),
+    ],
+)
+def test_sample_preview_range_rejects_invalid_values(
+    client, audio_sample, start, end, detail
+):
+    sample_id, _ = audio_sample
+    response = client.patch(
+        f"/samples/{sample_id}",
+        json={
+            "preview_start_seconds": start,
+            "preview_end_seconds": end,
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == detail
+
+
+def test_samples_return_preview_range(client, audio_sample):
+    sample_id, _ = audio_sample
+    client.patch(
+        f"/samples/{sample_id}",
+        json={"preview_start_seconds": 2.0, "preview_end_seconds": 8.0},
+    )
+    response = client.get("/samples")
+    sample = next(item for item in response.json() if item["id"] == sample_id)
+    assert sample["preview_start_seconds"] == 2.0
+    assert sample["preview_end_seconds"] == 8.0

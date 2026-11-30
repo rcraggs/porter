@@ -74,6 +74,7 @@ export default function SamplesPage() {
   const [showStatusEmoji, setShowStatusEmoji] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
+  const previewEndRef = useRef(null);
 
   const selectedSample = samples.find((sample) => sample.id === selectedSampleId) ?? null;
   const selectedSong = samples.find((sample) => sample.song?.id === selectedSongId)?.song ?? null;
@@ -369,6 +370,13 @@ export default function SamplesPage() {
     setIsPlaying(false);
     audio.src = sample.audio_url;
     audio.load();
+    const previewStart = sample.preview_start_seconds
+      ?? sample.music_start_seconds
+      ?? 0;
+    previewEndRef.current = sample.preview_end_seconds
+      ?? sample.duration_seconds
+      ?? null;
+    audio.currentTime = previewStart;
     audio.play().catch((err) => setError(`Audio playback failed: ${err.message}`));
   }
 
@@ -439,7 +447,14 @@ export default function SamplesPage() {
               </Stack>
             </DndContext>
           )}
-          <audio ref={audioRef} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onEnded={() => { setIsPlaying(false); setPlayingSample(null); }} />
+          <audio ref={audioRef} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onTimeUpdate={(event) => {
+              const end = previewEndRef.current;
+              if (end != null && event.currentTarget.currentTime >= end) {
+                event.currentTarget.pause();
+                setIsPlaying(false);
+                setPlayingSample(null);
+              }
+            }} onEnded={() => { setIsPlaying(false); setPlayingSample(null); }} />
         </Stack>
       </Container>
 

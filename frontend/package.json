@@ -14,9 +14,11 @@
     "@mantine/core": "^9.8.2",
     "@mantine/hooks": "^9.8.2",
     "@tabler/icons-react": "^3.53.0",
+    "@wavesurfer/react": "^1.0.14",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "wavesurfer.js": "^8.1.1"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

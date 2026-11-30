@@ -62,6 +62,7 @@ export default function SongPage() {
   const [showStatusIcons, setShowStatusIcons] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
+  const previewEndRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -447,6 +448,13 @@ export default function SongPage() {
     setIsPlaying(false);
     audio.src = sample.audio_url;
     audio.load();
+    const previewStart = sample.preview_start_seconds
+      ?? sample.music_start_seconds
+      ?? 0;
+    previewEndRef.current = sample.preview_end_seconds
+      ?? sample.duration_seconds
+      ?? null;
+    audio.currentTime = previewStart;
     audio.play().catch((err) =>
       setError(`Audio playback failed: ${err.message}`)
     );
@@ -649,7 +657,14 @@ export default function SongPage() {
           <audio
             ref={audioRef}
             onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
+            onPause={() => setIsPlaying(false)} onTimeUpdate={(event) => {
+              const end = previewEndRef.current;
+              if (end != null && event.currentTarget.currentTime >= end) {
+                event.currentTarget.pause();
+                setIsPlaying(false);
+                setPlayingSample(null);
+              }
+            }}
             onEnded={() => {
               setIsPlaying(false);
               setPlayingSample(null);

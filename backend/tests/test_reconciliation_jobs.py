@@ -1,6 +1,7 @@
 """Tests for the Spare-side reconciliation job service."""
 
 from datetime import datetime, timezone
+from hashlib import sha256
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -68,6 +69,7 @@ def make_sample(
 ):
     return {
         "filename": filename,
+        "content_hash": sha256(path.encode("utf-8")).hexdigest(),
         "path": path,
         "created_at": datetime(
             2026,

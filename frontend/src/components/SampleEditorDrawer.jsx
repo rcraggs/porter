@@ -10,6 +10,7 @@ import {
 } from "@mantine/core";
 import { useEffect, useState } from "react";
 import MetadataSection from "./MetadataSection";
+import SamplePreviewEditor from "./SamplePreviewEditor";
 import SongPicker from "./SongPicker";
 
 const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
@@ -138,6 +139,12 @@ export default function SampleEditorDrawer({
       }
     >
       <Stack gap="lg">
+        <SamplePreviewEditor
+          sample={sample}
+          saving={saving}
+          onUpdate={onUpdate}
+        />
+
         <Group grow wrap="nowrap" align="flex-start">
           <Select
             label="BPM"

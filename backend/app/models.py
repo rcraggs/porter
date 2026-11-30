@@ -145,6 +145,8 @@ class Sample(Base):
     )
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     music_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    preview_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    preview_end_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     bpm: Mapped[float | None] = mapped_column(Float, nullable=True)
     beat_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     time_signature: Mapped[str | None] = mapped_column(String, nullable=True)
