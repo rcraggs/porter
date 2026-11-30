@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from hashlib import sha256
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -67,6 +68,7 @@ def make_sample(
 
     return {
         "filename": filename,
+        "content_hash": sha256(path.encode("utf-8")).hexdigest(),
         "path": path,
         "created_at": created_at,
         "session_id": session_id,
@@ -308,6 +310,57 @@ def test_empty_batch_changes_nothing(
         "created_samples": 0,
         "existing_samples": 0,
     }
+
+
+def test_same_hash_with_different_path_is_not_duplicated(test_database):
+    first = make_sample(path="/music/original.wav")
+    second = make_sample(
+        filename="renamed.wav",
+        path="/music/renamed.wav",
+    )
+    second["content_hash"] = first["content_hash"]
+
+    first_result = persist_ingest_batch([first])
+    second_result = persist_ingest_batch([second])
+
+    assert first_result["created_samples"] == 1
+    assert second_result["existing_samples"] == 1
+    with test_database() as db:
+        assert db.scalar(select(func.count(Sample.id))) == 1
+
+
+def test_duplicate_hashes_in_same_batch_create_one_sample(test_database):
+    first = make_sample(path="/music/one.wav")
+    second = make_sample(path="/music/two.wav")
+    second["content_hash"] = first["content_hash"]
+
+    result = persist_ingest_batch([first, second])
+
+    assert result == {
+        "created_sessions": 1,
+        "created_samples": 1,
+        "existing_samples": 1,
+    }
+
+
+def test_content_hash_is_unique_at_database_level(test_database):
+    with test_database() as db:
+        first = Sample(
+            filename="one.wav",
+            content_hash="a" * 64,
+            path="/music/one.wav",
+            created_at=datetime.now(timezone.utc),
+        )
+        second = Sample(
+            filename="two.wav",
+            content_hash="a" * 64,
+            path="/music/two.wav",
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add_all([first, second])
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
 
 
 # ---------------------------------------------------------------------------

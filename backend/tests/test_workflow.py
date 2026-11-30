@@ -1,6 +1,7 @@
 """Tests for the ingest workflow manager."""
 
 from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 import shutil
 
@@ -65,8 +66,10 @@ def make_file_record(
             tzinfo=timezone.utc,
         )
 
+    content = path.read_bytes() if path.is_file() else str(path).encode()
     return {
         "filename": filename,
+        "content_hash": sha256(content).hexdigest(),
         "path": str(path),
         "created_at": created_at,
         "session_id": session_id,
@@ -666,3 +669,106 @@ def test_keep_source_copy_failure_removes_completed_copies(
     assert first.exists()
     assert second.exists()
     assert list(library.rglob("*.mp3")) == []
+
+
+def test_existing_hash_is_skipped_before_analysis_and_move(workflow_config):
+    inbox, library = workflow_config
+    source = inbox / "renamed.mp3"
+    source.write_bytes(b"already imported audio")
+    record = make_file_record(source)
+    analysed = False
+
+    def fake_analyse(files):
+        nonlocal analysed
+        analysed = True
+        return files
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: [record],
+        assign_sessions=identity,
+        analyse=fake_analyse,
+        persist=lambda files: {},
+        existing_hashes=lambda hashes: {record["content_hash"]},
+        move=shutil.move,
+    )
+
+    result = run_ingest_workflow(dependencies=dependencies)
+
+    assert result.status == "no_new_files"
+    assert source.exists()
+    assert analysed is False
+    assert list(library.rglob("*.mp3")) == []
+    assert result.warnings == [
+        "Skipped previously processed file: renamed.mp3"
+    ]
+
+
+def test_duplicate_hash_within_batch_is_analysed_and_moved_once(
+    workflow_config,
+):
+    inbox, library = workflow_config
+    first = inbox / "first.mp3"
+    second = inbox / "second.mp3"
+    first.write_bytes(b"same audio")
+    second.write_bytes(b"same audio")
+    records = [make_file_record(first), make_file_record(second)]
+    analysed_files = []
+
+    def fake_analyse(files):
+        analysed_files.extend(files)
+        return files
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: records,
+        assign_sessions=identity,
+        analyse=fake_analyse,
+        persist=lambda files: {
+            "created_sessions": 1,
+            "created_samples": 1,
+            "existing_samples": 0,
+        },
+        move=shutil.move,
+    )
+
+    result = run_ingest_workflow(dependencies=dependencies)
+
+    assert result.status == "completed"
+    assert len(analysed_files) == 1
+    assert len(result.moved_files) == 1
+    assert first.exists() is False
+    assert second.exists() is True
+    assert len(list(library.rglob("*.mp3"))) == 1
+    assert result.warnings == [
+        "Skipped previously processed file: second.mp3"
+    ]
+
+
+def test_persistence_failure_does_not_mark_hash_as_processed(
+    workflow_config,
+):
+    inbox, _ = workflow_config
+    source = inbox / "sample.mp3"
+    source.write_bytes(b"new audio")
+    record = make_file_record(source)
+    looked_up_hashes = []
+
+    def lookup(hashes):
+        looked_up_hashes.append(hashes)
+        return set()
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: [record],
+        assign_sessions=identity,
+        analyse=identity,
+        persist=lambda files: (_ for _ in ()).throw(
+            RuntimeError("database unavailable")
+        ),
+        existing_hashes=lookup,
+        move=shutil.move,
+    )
+
+    with pytest.raises(WorkflowError, match="Persistence failed"):
+        run_ingest_workflow(dependencies=dependencies)
+
+    assert source.exists()
+    assert looked_up_hashes == [{record["content_hash"]}]

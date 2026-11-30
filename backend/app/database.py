@@ -30,18 +30,33 @@ class Base(DeclarativeBase):
     pass
 
 
+
+def get_existing_content_hashes(
+    content_hashes: set[str],
+) -> set[str]:
+    """Return hashes already stored for samples."""
+
+    if not content_hashes:
+        return set()
+
+    from app.models import Sample
+
+    with SessionLocal() as db:
+        return set(
+            db.scalars(
+                select(Sample.content_hash).where(
+                    Sample.content_hash.in_(content_hashes)
+                )
+            ).all()
+        )
+
 def persist_ingest_batch(
     files: list[dict],
 ) -> dict:
-    """Persist a completed ingest batch.
+    """Persist a completed ingest batch as one transaction.
 
-    This function stores factual information produced by the ingest
-    pipeline. It has no knowledge of reconciliation or the LLM.
-
-    Samples are identified by their permanent path, making repeated
-    calls safe against duplicate insertion.
-
-    The complete database operation is committed as one transaction.
+    Samples are identified primarily by SHA-256 content hash and
+    secondarily by permanent path for legacy compatibility.
     """
 
     from app.models import RecordingSession, Sample
@@ -53,79 +68,66 @@ def persist_ingest_batch(
     with SessionLocal() as db:
         try:
             session_cache = {}
+            seen_hashes: set[str] = set()
 
             for item in files:
-                session_code = item["session_id"]
+                content_hash = item["content_hash"]
 
-                recording_session = session_cache.get(
-                    session_code
+                if content_hash in seen_hashes:
+                    existing_samples += 1
+                    continue
+
+                sample = db.scalar(
+                    select(Sample).where(
+                        (Sample.content_hash == content_hash)
+                        | (Sample.path == item["path"])
+                    )
                 )
+                if sample is not None:
+                    existing_samples += 1
+                    seen_hashes.add(content_hash)
+                    continue
 
+                session_code = item["session_id"]
+                recording_session = session_cache.get(session_code)
                 if recording_session is None:
                     recording_session = db.scalar(
                         select(RecordingSession).where(
-                            RecordingSession.session_id
-                            == session_code
+                            RecordingSession.session_id == session_code
                         )
                     )
-
                     if recording_session is None:
                         recording_session = RecordingSession(
                             session_id=session_code,
                             started_at=item["created_at"],
                         )
-
                         db.add(recording_session)
                         db.flush()
-
                         created_sessions += 1
+                    session_cache[session_code] = recording_session
 
-                    session_cache[
-                        session_code
-                    ] = recording_session
-
-                sample = db.scalar(
-                    select(Sample).where(
-                        Sample.path == item["path"]
+                db.add(
+                    Sample(
+                        filename=item["filename"],
+                        content_hash=content_hash,
+                        path=item["path"],
+                        created_at=item["created_at"],
+                        session_id=recording_session.id,
+                        duration_seconds=item.get("duration_seconds"),
+                        music_start_seconds=item.get("music_start_seconds"),
+                        bpm=item.get("bpm"),
+                        beat_confidence=item.get("beat_confidence"),
+                        time_signature=item.get("time_signature"),
+                        time_signature_confidence=item.get(
+                            "time_signature_confidence"
+                        ),
+                        analysis_error=item.get("analysis_error"),
                     )
                 )
-
-                if sample is not None:
-                    existing_samples += 1
-                    continue
-
-                sample = Sample(
-                    filename=item["filename"],
-                    path=item["path"],
-                    created_at=item["created_at"],
-                    session_id=recording_session.id,
-                    duration_seconds=item.get(
-                        "duration_seconds"
-                    ),
-                    music_start_seconds=item.get(
-                        "music_start_seconds"
-                    ),
-                    bpm=item.get("bpm"),
-                    beat_confidence=item.get(
-                        "beat_confidence"
-                    ),
-                    time_signature=item.get(
-                        "time_signature"
-                    ),
-                    time_signature_confidence=item.get(
-                        "time_signature_confidence"
-                    ),
-                    analysis_error=item.get(
-                        "analysis_error"
-                    ),
-                )
-
-                db.add(sample)
-
+                seen_hashes.add(content_hash)
                 created_samples += 1
 
             db.commit()
-
         except Exception:
             db.rollback()
             raise
@@ -135,3 +137,4 @@ def persist_ingest_batch(
         "created_samples": created_samples,
         "existing_samples": existing_samples,
     }
+

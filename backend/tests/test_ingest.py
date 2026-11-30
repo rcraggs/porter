@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
-from app.ingest import process_directory
+from app.ingest import calculate_content_hash, process_directory
 
 
 def test_process_directory_runs_complete_pipeline(tmp_path: Path):
@@ -38,6 +39,8 @@ def test_process_directory_runs_complete_pipeline(tmp_path: Path):
         assert "filename" in item
         assert "path" in item
         assert "created_at" in item
+        assert "content_hash" in item
+        assert item["content_hash"] == sha256(b"").hexdigest()
         assert "session_id" in item
 
         assert item["duration_seconds"] == 120.0
@@ -132,3 +135,21 @@ def test_process_directory_respects_session_gap(
 
     assert result[0]["session_id"] == "S001"
     assert result[1]["session_id"] == "S002"
+
+
+def test_calculate_content_hash_uses_file_bytes(tmp_path: Path):
+    audio_file = tmp_path / "sample.mp3"
+    audio_file.write_bytes(b"same audio")
+
+    assert calculate_content_hash(audio_file) == sha256(
+        b"same audio"
+    ).hexdigest()
+
+
+def test_renamed_files_have_same_content_hash(tmp_path: Path):
+    first = tmp_path / "first.mp3"
+    renamed = tmp_path / "renamed.mp3"
+    first.write_bytes(b"identical audio")
+    renamed.write_bytes(b"identical audio")
+
+    assert calculate_content_hash(first) == calculate_content_hash(renamed)

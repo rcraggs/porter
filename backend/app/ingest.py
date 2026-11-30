@@ -1,6 +1,7 @@
 """Discover, group and analyse audio files."""
 
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from typing import Callable
 
@@ -18,6 +19,17 @@ AUDIO_EXTENSIONS = {
 }
 
 DEFAULT_SESSION_GAP_MINUTES = 90
+HASH_CHUNK_SIZE = 1024 * 1024
+
+
+def calculate_content_hash(path: str | Path) -> str:
+    """Return the SHA-256 hash of a file's bytes."""
+
+    digest = sha256()
+    with Path(path).open("rb") as file:
+        while chunk := file.read(HASH_CHUNK_SIZE):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _created_at(path: Path) -> datetime:
@@ -78,6 +90,7 @@ def scan_directory(
                 "filename": path.name,
                 "path": str(path.resolve()),
                 "created_at": _created_at(path),
+                "content_hash": calculate_content_hash(path),
             }
         )
 

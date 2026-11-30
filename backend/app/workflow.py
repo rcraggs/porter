@@ -10,7 +10,10 @@ from typing import Any
 
 from app.analyse import analyse_bpm_batch
 from app.config import load_config
-from app.database import persist_ingest_batch
+from app.database import (
+    get_existing_content_hashes,
+    persist_ingest_batch,
+)
 from app.ingest import assign_sessions, scan_directory
 
 
@@ -30,6 +33,9 @@ class WorkflowDependencies:
     assign_sessions: Callable[[list[dict]], list[dict]] = assign_sessions
     analyse: Callable[[list[dict]], list[dict]] = analyse_bpm_batch
     persist: Callable[[list[dict]], dict] = persist_ingest_batch
+    existing_hashes: Callable[[set[str]], set[str]] = (
+        lambda content_hashes: set()
+    )
     move: Callable[[str | Path, str | Path], Any] = shutil.move
     copy: Callable[[str | Path, str | Path], Any] = shutil.copy2
 
@@ -307,6 +313,27 @@ def execute_move_plan(
     return result
 
 
+def filter_duplicate_files(
+    files: list[dict],
+    existing_hashes: set[str],
+) -> tuple[list[dict], list[dict]]:
+    """Split scanned files into new files and duplicate files."""
+
+    new_files = []
+    duplicates = []
+    batch_hashes: set[str] = set()
+
+    for item in files:
+        content_hash = item["content_hash"]
+        if content_hash in existing_hashes or content_hash in batch_hashes:
+            duplicates.append(item)
+            continue
+        batch_hashes.add(content_hash)
+        new_files.append(item)
+
+    return new_files, duplicates
+
+
 def run_ingest_workflow(
     inbox: str | Path | None = None,
     *,
@@ -336,13 +363,31 @@ def run_ingest_workflow(
     deps = (
         dependencies
         if dependencies is not None
-        else WorkflowDependencies()
+        else WorkflowDependencies(
+            existing_hashes=get_existing_content_hashes,
+        )
     )
 
     files = deps.scan(inbox_path)
 
     if not files:
         return WorkflowResult(status="no_files")
+
+    scanned_hashes = {item["content_hash"] for item in files}
+    files, duplicates = filter_duplicate_files(
+        files,
+        deps.existing_hashes(scanned_hashes),
+    )
+    duplicate_warnings = [
+        f"Skipped previously processed file: {item['filename']}"
+        for item in duplicates
+    ]
+
+    if not files:
+        return WorkflowResult(
+            status="no_new_files",
+            warnings=duplicate_warnings,
+        )
 
     files = deps.assign_sessions(files)
     files = deps.analyse(files)
@@ -353,6 +398,7 @@ def run_ingest_workflow(
             status="completed",
             files=persistent_files,
             warnings=[
+                *duplicate_warnings,
                 "Persistence disabled; files were not moved.",
             ],
         )
@@ -400,7 +446,7 @@ def run_ingest_workflow(
             "Persistence failed; moved files were restored"
         ) from exc
 
-    warnings = []
+    warnings = list(duplicate_warnings)
 
     if keep_source:
         warnings.append(
