@@ -74,6 +74,9 @@ export default function SamplesPage() {
   const [controlsOpened, setControlsOpened] = useState(false);
   const [showStatusEmoji, setShowStatusEmoji] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
+  const [ingestRunning, setIngestRunning] = useState(false);
+  const [ingestMessage, setIngestMessage] = useState(null);
+  const ingestFinishedRef = useRef(false);
   const audioRef = useRef(null);
   const previewEndRef = useRef(null);
 
@@ -118,6 +121,99 @@ export default function SamplesPage() {
     loadPageData();
     return () => controller.abort();
   }, []);
+
+  async function refreshSamplesAndSongs() {
+    const [samplesResponse, songsResponse] = await Promise.all([
+      fetch("/samples"),
+      fetch("/songs"),
+    ]);
+    if (!samplesResponse.ok) throw new Error(`Failed to refresh samples (${samplesResponse.status})`);
+    if (!songsResponse.ok) throw new Error(`Failed to refresh songs (${songsResponse.status})`);
+    const [samplesData, songsData] = await Promise.all([
+      samplesResponse.json(),
+      songsResponse.json(),
+    ]);
+    setSamples(samplesData);
+    setSongs(songsData);
+  }
+
+  function ingestSuccessMessage(status) {
+    const created = status.samples_created ?? status.new_samples ?? 0;
+    const existing = status.existing_samples ?? status.samples_existing ?? 0;
+    return `Ingest completed: ${created} new sample${created === 1 ? "" : "s"}, ${existing} existing.`;
+  }
+
+  async function checkIngestStatus(signal) {
+    const response = await fetch("/ingest/status", { signal });
+    if (!response.ok) throw new Error(`Failed to check ingest status (${response.status})`);
+    const status = await response.json();
+    if (status.status === "running") {
+      ingestFinishedRef.current = false;
+      setIngestRunning(true);
+      return;
+    }
+    setIngestRunning(false);
+    if (status.status === "completed" && !ingestFinishedRef.current) {
+      ingestFinishedRef.current = true;
+      await refreshSamplesAndSongs();
+      setIngestMessage(ingestSuccessMessage(status));
+    } else if (status.status === "failed") {
+      ingestFinishedRef.current = true;
+      setError(status.error ?? status.message ?? "Ingest failed");
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    checkIngestStatus(controller.signal).catch((err) => {
+      if (err.name !== "AbortError") setError(err.message);
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!ingestRunning) return undefined;
+    const controller = new AbortController();
+    const intervalId = window.setInterval(() => {
+      checkIngestStatus(controller.signal).catch((err) => {
+        if (err.name !== "AbortError") {
+          setIngestRunning(false);
+          setError(err.message);
+        }
+      });
+    }, 1000);
+    return () => {
+      controller.abort();
+      window.clearInterval(intervalId);
+    };
+  }, [ingestRunning]);
+
+  async function startIngest() {
+    setError(null);
+    setIngestMessage(null);
+    ingestFinishedRef.current = false;
+    try {
+      const response = await fetch("/ingest", { method: "POST" });
+      if (response.status === 409) {
+        setIngestRunning(true);
+        return;
+      }
+      if (!response.ok) {
+        let detail = `Failed to start ingest (${response.status})`;
+        try {
+          const body = await response.json();
+          detail = body.detail ?? body.error ?? body.message ?? detail;
+        } catch {
+          // Use the HTTP status message when there is no JSON response body.
+        }
+        throw new Error(detail);
+      }
+      setIngestRunning(true);
+    } catch (err) {
+      setIngestRunning(false);
+      setError(err.message);
+    }
+  }
 
   const filteredSamples = useMemo(
     () => filterSamples(samples),
@@ -453,7 +549,14 @@ export default function SamplesPage() {
     <>
       <Container component="main" className="samples-page" size="sm" py={{ base: "md", sm: "xl" }}>
         <Stack gap="lg">
-          <Group justify="flex-end">
+          <Group justify="space-between">
+            <Button
+              onClick={startIngest}
+              disabled={ingestRunning}
+              leftSection={ingestRunning ? <Loader size="xs" /> : undefined}
+            >
+              {ingestRunning ? "Ingesting…" : "Ingest"}
+            </Button>
             <ActionIcon
               variant={activeFilterCount > 0 ? "light" : "subtle"}
               size="lg"
@@ -470,6 +573,11 @@ export default function SamplesPage() {
           </Group>
 
           {error && <Alert color="red" title="Something went wrong" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
+          {ingestMessage && (
+            <Alert color="green" title="Ingest complete" withCloseButton onClose={() => setIngestMessage(null)}>
+              {ingestMessage}
+            </Alert>
+          )}
           {groups.length === 0 ? (
             <Paper withBorder radius={0} p="xl">
               <Text c="dimmed" ta="center">

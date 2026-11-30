@@ -2,7 +2,9 @@
 
 import mimetypes
 import re
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
+from threading import Lock, Thread
 from pathlib import Path
 from random import choice
 
@@ -22,8 +24,81 @@ from app.models import (
     Tag,
     TagCategory,
 )
+from app.workflow import run_ingest_workflow
 
 app = FastAPI(title="Music Samples")
+
+_ingest_lock = Lock()
+_ingest_state = {
+    "status": "idle",
+    "started_at": None,
+    "finished_at": None,
+    "workflow_status": None,
+    "files_processed": 0,
+    "sessions_created": 0,
+    "samples_created": 0,
+    "existing_samples": 0,
+    "error": None,
+}
+
+
+def _ingest_snapshot() -> dict:
+    with _ingest_lock:
+        return dict(_ingest_state)
+
+
+def _run_ingest_job() -> None:
+    try:
+        result = run_ingest_workflow(keep_source=False)
+        persistence = result.persistence or {}
+        with _ingest_lock:
+            _ingest_state.update(
+                status="completed",
+                finished_at=datetime.now(timezone.utc).isoformat(),
+                workflow_status=str(result.status),
+                files_processed=len(result.files),
+                sessions_created=persistence.get("created_sessions", 0),
+                samples_created=persistence.get("created_samples", 0),
+                existing_samples=persistence.get("existing_samples", 0),
+                error=None,
+            )
+    except Exception as exc:
+        with _ingest_lock:
+            _ingest_state.update(
+                status="failed",
+                finished_at=datetime.now(timezone.utc).isoformat(),
+                error=str(exc),
+            )
+
+
+@app.post("/ingest", status_code=202)
+def start_ingest() -> dict:
+    with _ingest_lock:
+        if _ingest_state["status"] == "running":
+            raise HTTPException(
+                status_code=409,
+                detail="An ingest is already running",
+            )
+        _ingest_state.update(
+            status="running",
+            started_at=datetime.now(timezone.utc).isoformat(),
+            finished_at=None,
+            workflow_status=None,
+            files_processed=0,
+            sessions_created=0,
+            samples_created=0,
+            existing_samples=0,
+            error=None,
+        )
+        response = dict(_ingest_state)
+
+    Thread(target=_run_ingest_job, daemon=True).start()
+    return response
+
+
+@app.get("/ingest/status")
+def get_ingest_status() -> dict:
+    return _ingest_snapshot()
 
 
 class TagSelectionUpdate(BaseModel):

@@ -5,9 +5,7 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import load_config
 
-
 config = load_config()
-
 DATABASE_URL = config["database"]["url"]
 
 engine = create_engine(
@@ -30,25 +28,32 @@ class Base(DeclarativeBase):
     pass
 
 
-
 def get_existing_content_hashes(
     content_hashes: set[str],
 ) -> set[str]:
-    """Return hashes already stored for samples."""
-
+    """Return hashes already stored in ingest history or existing samples."""
     if not content_hashes:
         return set()
 
-    from app.models import ProcessedAudioHash
+    from app.models import ProcessedAudioHash, Sample
 
     with SessionLocal() as db:
-        return set(
+        processed_hashes = set(
             db.scalars(
                 select(ProcessedAudioHash.content_hash).where(
                     ProcessedAudioHash.content_hash.in_(content_hashes)
                 )
             ).all()
         )
+        sample_hashes = set(
+            db.scalars(
+                select(Sample.content_hash).where(
+                    Sample.content_hash.in_(content_hashes)
+                )
+            ).all()
+        )
+        return processed_hashes | sample_hashes
+
 
 def persist_ingest_batch(
     files: list[dict],
@@ -58,7 +63,6 @@ def persist_ingest_batch(
     Samples are identified primarily by SHA-256 content hash and
     secondarily by permanent path for legacy compatibility.
     """
-
     from app.models import ProcessedAudioHash, RecordingSession, Sample
 
     created_sessions = 0
@@ -82,7 +86,13 @@ def persist_ingest_batch(
                         ProcessedAudioHash.content_hash == content_hash
                     )
                 )
-                if processed is not None:
+                existing_sample = db.scalar(
+                    select(Sample).where(
+                        Sample.content_hash == content_hash
+                    )
+                )
+
+                if processed is not None or existing_sample is not None:
                     existing_samples += 1
                     seen_hashes.add(content_hash)
                     continue
@@ -142,4 +152,3 @@ def persist_ingest_batch(
         "created_samples": created_samples,
         "existing_samples": existing_samples,
     }
-

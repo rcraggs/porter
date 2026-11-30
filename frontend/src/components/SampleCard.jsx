@@ -276,9 +276,16 @@ export default function SampleCard({
                 ))}
               </Group>
             )}
+            {sample.notes?.trim() && (
+              <Text size="xs" c="dimmed" mt={6}>
+                {sample.notes}
+              </Text>
+            )}
           </Stack>
         </Box>
       </Group>
+
+
     </Card>
   );
 }
