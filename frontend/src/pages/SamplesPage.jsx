@@ -625,10 +625,11 @@ function DroppableGroup({
       p={{ base: "sm", sm: "md" }}
       shadow="xs"
       style={{
-        backgroundColor: getStatusBackground(
-          songStatus(group.song),
-          showStatusBackground
-        ),
+        backgroundColor: showStatusBackground
+          ? songStatus(group.song)
+            ? getStatusBackground(songStatus(group.song), true)
+            : "var(--mantine-color-grape-0)"
+          : undefined,
       }}
     >
       <Stack gap="sm">

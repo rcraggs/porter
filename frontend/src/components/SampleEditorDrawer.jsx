@@ -6,7 +6,6 @@ import {
   Grid,
   Group,
   Modal,
-  MultiSelect,
   Select,
   Stack,
   Text,
@@ -22,6 +21,7 @@ import {
 import { useEffect, useState } from "react";
 import SamplePreviewEditor from "./SamplePreviewEditor";
 import SongPicker from "./SongPicker";
+import TagWall from "./TagWall";
 
 const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
 const SAMPLE_BPM_OPTIONS = [
@@ -59,13 +59,6 @@ export default function SampleEditorDrawer({
   if (!sample) return null;
 
   const displayTitle = sample.title?.trim() || sample.filename;
-
-  function selectedTagIds(category) {
-    const ids = new Set(category.tags.map((tag) => tag.id));
-    return (sample.tags ?? [])
-      .filter((tag) => ids.has(tag.id))
-      .map((tag) => String(tag.id));
-  }
 
   async function saveTitle() {
     const trimmed = title.trim();
@@ -215,53 +208,12 @@ export default function SampleEditorDrawer({
               onCreate={onCreateSong}
             />
 
-            <Grid gutter="xs">
-              {categories.map((category) => {
-                const data = category.tags.map((tag) => ({
-                  value: String(tag.id),
-                  label: tag.name,
-                }));
-                const values = selectedTagIds(category);
-                const isMultiple = category.selection_mode === "multiple";
-
-                return (
-                  <Grid.Col key={category.id} span={{ base: 12, sm: 6, md: 4 }}>
-                    {isMultiple ? (
-                      <MultiSelect
-                        label={category.name}
-                        data={data}
-                        value={values}
-                        searchable
-                        clearable
-                        disabled={saving}
-                        hidePickedOptions
-                        maxDropdownHeight={220}
-                        onChange={(nextValues) =>
-                          onTagsChange(sample.id, category.id, nextValues.map(Number))
-                        }
-                      />
-                    ) : (
-                      <Select
-                        label={category.name}
-                        data={data}
-                        value={values[0] ?? null}
-                        searchable
-                        clearable
-                        disabled={saving}
-                        maxDropdownHeight={220}
-                        onChange={(value) =>
-                          onTagsChange(
-                            sample.id,
-                            category.id,
-                            value ? [Number(value)] : []
-                          )
-                        }
-                      />
-                    )}
-                  </Grid.Col>
-                );
-              })}
-            </Grid>
+            <TagWall
+              sample={sample}
+              categories={categories}
+              saving={saving}
+              onTagsChange={onTagsChange}
+            />
           </Stack>
         </Box>
 
