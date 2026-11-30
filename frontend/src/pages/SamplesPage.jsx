@@ -40,12 +40,13 @@ import "../components/SampleCard.css";
 
 export const STATUS_ORDER = {
   Current: 0,
-  Recorded: 1,
-  Abandoned: 2,
   Finished: 3,
+  Recorded: 4,
+  Abandoned: 5,
 };
 
-const NO_STATUS_ORDER = 4;
+const NO_STATUS_ORDER = 1;
+const UNASSIGNED_ORDER = 2;
 export function songStatus(song) {
   return (
     song?.tags?.find(
@@ -129,12 +130,21 @@ export default function SamplesPage() {
       grouped.get(key).samples.push(sample);
     }
     return Array.from(grouped.values()).sort((first, second) => {
-      if (first.key === "unassigned") return 1;
-      if (second.key === "unassigned") return -1;
-      const firstStatusOrder = STATUS_ORDER[songStatus(first.song)] ?? NO_STATUS_ORDER;
-      const secondStatusOrder = STATUS_ORDER[songStatus(second.song)] ?? NO_STATUS_ORDER;
-      const statusDifference = firstStatusOrder - secondStatusOrder;
-      if (statusDifference !== 0) return statusDifference;
+      const firstOrder = first.key === "unassigned"
+        ? UNASSIGNED_ORDER
+        : STATUS_ORDER[songStatus(first.song)] ?? NO_STATUS_ORDER;
+
+      const secondOrder = second.key === "unassigned"
+        ? UNASSIGNED_ORDER
+        : STATUS_ORDER[songStatus(second.song)] ?? NO_STATUS_ORDER;
+
+      const orderDifference = firstOrder - secondOrder;
+      if (orderDifference !== 0) return orderDifference;
+
+      if (first.key === "unassigned" || second.key === "unassigned") {
+        return 0;
+      }
+
       return first.song.title.localeCompare(second.song.title);
     });
   }, [filteredSamples]);
