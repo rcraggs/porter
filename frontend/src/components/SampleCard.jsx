@@ -58,6 +58,23 @@ export default function SampleCard({
     (tag) => tag.category === "Sample Status"
   )?.name ?? null;
 
+  const previewStart = Number(
+    sample.preview_start_seconds
+      ?? sample.music_start_seconds
+      ?? 0
+  );
+  const previewEnd = Number(
+    sample.preview_end_seconds
+      ?? sample.duration_seconds
+  );
+  const previewDuration = (
+    Number.isFinite(previewStart)
+    && Number.isFinite(previewEnd)
+    && previewEnd >= previewStart
+  )
+    ? previewEnd - previewStart
+    : sample.duration_seconds;
+
   function handlePlay(event) {
     event.stopPropagation();
     onPlay(sample);
@@ -233,7 +250,7 @@ export default function SampleCard({
               </Text>
 
               <Text size="xs" c="dimmed">
-                {formatDuration(sample.duration_seconds)}
+                {formatDuration(previewDuration)}
               </Text>
             </Group>
 
