@@ -249,6 +249,54 @@ export default function SongPage() {
     setCandidateSamples(candidatesData.samples);
   }
 
+  async function duplicateSample(sample) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(`/samples/${sample.id}/duplicate`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to duplicate sample (${response.status})`);
+      }
+      const duplicate = await response.json();
+      await refreshSongSamplesAndCandidates();
+      setSelectedSampleId(duplicate.id);
+      return duplicate;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function deleteSample(sample) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(`/samples/${sample.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to delete sample (${response.status})`);
+      }
+      setSelectedSampleId(null);
+      if (playingSample?.id === sample.id) {
+        audioRef.current?.pause();
+        setPlayingSample(null);
+        setIsPlaying(false);
+      }
+      await refreshSongSamplesAndCandidates();
+      return response.json();
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
   async function updateSampleTags(sampleId, categoryId, tagIds) {
     setSavingSample(true);
     setError(null);
@@ -691,6 +739,8 @@ export default function SongPage() {
           moveSampleToSong(selectedSample.id, null)
         }
         onCreateSong={() => createSongFromSample(selectedSample)}
+        onDuplicate={duplicateSample}
+        onDelete={deleteSample}
       />
 
       <SongEditorDrawer

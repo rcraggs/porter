@@ -7,11 +7,19 @@ from random import choice
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from app.config import load_config
 from app.database import SessionLocal
-from app.models import Sample, SampleTag, Song, SongTag, Tag, TagCategory
+from app.models import (
+    ProcessedAudioHash,
+    Sample,
+    SampleTag,
+    Song,
+    SongTag,
+    Tag,
+    TagCategory,
+)
 
 app = FastAPI(title="Music Samples")
 
@@ -368,6 +376,125 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
+
+
+@app.post("/samples/{sample_id}/duplicate")
+def duplicate_sample(sample_id: int) -> dict:
+    """Duplicate sample metadata while sharing the same audio file."""
+
+    with SessionLocal() as db:
+        source = db.get(Sample, sample_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        if source.content_hash:
+            ledger = db.scalar(
+                select(ProcessedAudioHash).where(
+                    ProcessedAudioHash.content_hash == source.content_hash
+                )
+            )
+            if ledger is None:
+                db.add(
+                    ProcessedAudioHash(
+                        content_hash=source.content_hash,
+                        first_path=source.path,
+                    )
+                )
+
+        duplicate = Sample(
+            filename=source.filename,
+            title=source.title,
+            content_hash=source.content_hash,
+            path=source.path,
+            created_at=source.created_at,
+            session_id=source.session_id,
+            song_id=source.song_id,
+            duration_seconds=source.duration_seconds,
+            music_start_seconds=source.music_start_seconds,
+            preview_start_seconds=source.preview_start_seconds,
+            preview_end_seconds=source.preview_end_seconds,
+            bpm=source.bpm,
+            beat_confidence=source.beat_confidence,
+            time_signature=source.time_signature,
+            time_signature_confidence=source.time_signature_confidence,
+            reconciliation_confidence=source.reconciliation_confidence,
+            version=source.version,
+            analysis_error=source.analysis_error,
+        )
+        db.add(duplicate)
+        db.flush()
+
+        tag_ids = db.scalars(
+            select(SampleTag.tag_id).where(
+                SampleTag.sample_id == source.id
+            )
+        ).all()
+        for tag_id in tag_ids:
+            db.add(SampleTag(sample_id=duplicate.id, tag_id=tag_id))
+
+        db.commit()
+        db.refresh(duplicate)
+        return serialise_sample(db, duplicate)
+
+
+@app.delete("/samples/{sample_id}")
+def delete_sample(sample_id: int) -> dict:
+    """Delete one sample and remove unreferenced audio from disk.
+
+    The processed hash ledger is deliberately retained permanently.
+    """
+
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        path = Path(sample.path)
+        remaining_references = db.scalar(
+            select(func.count(Sample.id)).where(
+                Sample.path == sample.path,
+                Sample.id != sample.id,
+            )
+        )
+
+        if sample.content_hash:
+            ledger = db.scalar(
+                select(ProcessedAudioHash).where(
+                    ProcessedAudioHash.content_hash == sample.content_hash
+                )
+            )
+            if ledger is None:
+                db.add(
+                    ProcessedAudioHash(
+                        content_hash=sample.content_hash,
+                        first_path=sample.path,
+                    )
+                )
+
+        db.execute(
+            delete(SampleTag).where(SampleTag.sample_id == sample.id)
+        )
+        db.delete(sample)
+        db.flush()
+
+        file_deleted = False
+        if remaining_references == 0 and path.is_file():
+            try:
+                path.unlink()
+                file_deleted = True
+            except OSError as exc:
+                db.rollback()
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Audio file could not be deleted: {exc}",
+                ) from exc
+
+        db.commit()
+        return {
+            "sample_id": sample_id,
+            "file_deleted": file_deleted,
+            "hash_retained": sample.content_hash is not None,
+        }
 
 
 @app.patch("/samples/{sample_id}/song")

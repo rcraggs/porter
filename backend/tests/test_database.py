@@ -7,10 +7,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
-from app.database import Base, persist_ingest_batch
+from app.database import (
+    Base,
+    get_existing_content_hashes,
+    persist_ingest_batch,
+)
 from app.models import (
     ReconciliationJob,
     ReconciliationProposal,
+    ProcessedAudioHash,
     RecordingSession,
     Sample,
     Song,
@@ -343,24 +348,68 @@ def test_duplicate_hashes_in_same_batch_create_one_sample(test_database):
     }
 
 
-def test_content_hash_is_unique_at_database_level(test_database):
+def test_samples_can_share_content_hash_and_path(test_database):
     with test_database() as db:
         first = Sample(
             filename="one.wav",
             content_hash="a" * 64,
-            path="/music/one.wav",
+            path="/music/shared.wav",
             created_at=datetime.now(timezone.utc),
         )
         second = Sample(
             filename="two.wav",
             content_hash="a" * 64,
-            path="/music/two.wav",
+            path="/music/shared.wav",
             created_at=datetime.now(timezone.utc),
         )
         db.add_all([first, second])
+        db.commit()
+
+        samples = db.scalars(
+            select(Sample).order_by(Sample.id)
+        ).all()
+        assert len(samples) == 2
+        assert samples[0].content_hash == samples[1].content_hash
+        assert samples[0].path == samples[1].path
+
+
+def test_processed_audio_hash_is_unique_at_database_level(test_database):
+    with test_database() as db:
+        first = ProcessedAudioHash(
+            content_hash="a" * 64,
+            first_path="/music/one.wav",
+        )
+        second = ProcessedAudioHash(
+            content_hash="a" * 64,
+            first_path="/music/two.wav",
+        )
+        db.add_all([first, second])
+
         with pytest.raises(IntegrityError):
             db.commit()
         db.rollback()
+
+
+def test_existing_content_hashes_are_read_from_ledger(
+    test_database,
+    monkeypatch,
+):
+    content_hash = "b" * 64
+
+    with test_database() as db:
+        db.add(
+            ProcessedAudioHash(
+                content_hash=content_hash,
+                first_path="/music/sample.wav",
+            )
+        )
+        db.commit()
+
+    monkeypatch.setattr(database, "SessionLocal", test_database)
+
+    assert get_existing_content_hashes(
+        {content_hash, "c" * 64}
+    ) == {content_hash}
 
 
 # ---------------------------------------------------------------------------

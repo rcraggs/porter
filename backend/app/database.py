@@ -39,13 +39,13 @@ def get_existing_content_hashes(
     if not content_hashes:
         return set()
 
-    from app.models import Sample
+    from app.models import ProcessedAudioHash
 
     with SessionLocal() as db:
         return set(
             db.scalars(
-                select(Sample.content_hash).where(
-                    Sample.content_hash.in_(content_hashes)
+                select(ProcessedAudioHash.content_hash).where(
+                    ProcessedAudioHash.content_hash.in_(content_hashes)
                 )
             ).all()
         )
@@ -59,7 +59,7 @@ def persist_ingest_batch(
     secondarily by permanent path for legacy compatibility.
     """
 
-    from app.models import RecordingSession, Sample
+    from app.models import ProcessedAudioHash, RecordingSession, Sample
 
     created_sessions = 0
     created_samples = 0
@@ -77,16 +77,21 @@ def persist_ingest_batch(
                     existing_samples += 1
                     continue
 
-                sample = db.scalar(
-                    select(Sample).where(
-                        (Sample.content_hash == content_hash)
-                        | (Sample.path == item["path"])
+                processed = db.scalar(
+                    select(ProcessedAudioHash).where(
+                        ProcessedAudioHash.content_hash == content_hash
                     )
                 )
-                if sample is not None:
+                if processed is not None:
                     existing_samples += 1
                     seen_hashes.add(content_hash)
                     continue
+
+                processed = ProcessedAudioHash(
+                    content_hash=content_hash,
+                    first_path=item["path"],
+                )
+                db.add(processed)
 
                 session_code = item["session_id"]
                 recording_session = session_cache.get(session_code)

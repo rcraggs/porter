@@ -119,6 +119,26 @@ class SongTag(Base):
     )
 
 
+class ProcessedAudioHash(Base):
+    """Permanent ledger of audio content already processed by ingest."""
+
+    __tablename__ = "processed_audio_hashes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content_hash: Mapped[str] = mapped_column(
+        String(64),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    first_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
 class Sample(Base):
     """An individual audio recording."""
 
@@ -129,11 +149,10 @@ class Sample(Base):
     title: Mapped[str | None] = mapped_column(String, nullable=True)
     content_hash: Mapped[str | None] = mapped_column(
         String(64),
-        unique=True,
         nullable=True,
         index=True,
     )
-    path: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    path: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )

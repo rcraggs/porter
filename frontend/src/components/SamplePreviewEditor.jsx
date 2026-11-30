@@ -1,14 +1,9 @@
+import { ActionIcon, Group, Stack, Text } from "@mantine/core";
 import {
-  ActionIcon,
-  Group,
-  Stack,
-  Text,
-} from "@mantine/core";
-import {
-  IconArrowAutofitRightFilled,
-  IconCaretLeftRightFilled,
+  IconArrowAutofitRight,
+  IconCaretLeftRight,
   IconPlayerPause,
-  IconPlayerPlayFilled,
+  IconPlayerPlay,
 } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
@@ -24,19 +19,10 @@ function roundTime(value) {
   return Math.round(value * 1000) / 1000;
 }
 
-function formatTime(seconds) {
-  const safe = Math.max(0, Number(seconds) || 0);
-  const minutes = Math.floor(safe / 60);
-  const remainder = (safe % 60).toFixed(1).padStart(4, "0");
-  return `${minutes}:${remainder}`;
-}
-
 function effectiveRange(sample, duration) {
   const maximumStart = Math.max(0, duration - MIN_PREVIEW_SECONDS);
   const start = clamp(
-    sample.preview_start_seconds
-      ?? sample.music_start_seconds
-      ?? 0,
+    sample.preview_start_seconds ?? sample.music_start_seconds ?? 0,
     0,
     maximumStart
   );
@@ -45,15 +31,10 @@ function effectiveRange(sample, duration) {
     start + MIN_PREVIEW_SECONDS,
     duration
   );
-
   return [roundTime(start), roundTime(end)];
 }
 
-export default function SamplePreviewEditor({
-  sample,
-  saving,
-  onUpdate,
-}) {
+export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
   const containerRef = useRef(null);
   const wavesurferRef = useRef(null);
   const regionRef = useRef(null);
@@ -61,11 +42,8 @@ export default function SamplePreviewEditor({
   const mountedSampleIdRef = useRef(null);
   const onUpdateRef = useRef(onUpdate);
   const sampleRef = useRef(sample);
-
   const duration = Number(sample.duration_seconds) || 0;
-  const [range, setRange] = useState(() =>
-    effectiveRange(sample, duration)
-  );
+  const [range, setRange] = useState(() => effectiveRange(sample, duration));
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [saveError, setSaveError] = useState(null);
@@ -79,9 +57,7 @@ export default function SamplePreviewEditor({
   }, [sample]);
 
   useEffect(() => {
-    if (!containerRef.current || duration <= 0) {
-      return undefined;
-    }
+    if (!containerRef.current || duration <= 0) return undefined;
 
     mountedSampleIdRef.current = sample.id;
     const regions = RegionsPlugin.create();
@@ -123,22 +99,14 @@ export default function SamplePreviewEditor({
 
     regions.on("region-update", (region) => {
       if (applyingExternalRangeRef.current) return;
-      setRange([
-        roundTime(region.start),
-        roundTime(region.end),
-      ]);
+      setRange([roundTime(region.start), roundTime(region.end)]);
     });
 
     regions.on("region-updated", async (region) => {
       if (applyingExternalRangeRef.current) return;
-
-      const nextRange = [
-        roundTime(region.start),
-        roundTime(region.end),
-      ];
+      const nextRange = [roundTime(region.start), roundTime(region.end)];
       setRange(nextRange);
       setSaveError(null);
-
       try {
         await onUpdateRef.current(sample.id, {
           preview_start_seconds: nextRange[0],
@@ -149,10 +117,7 @@ export default function SamplePreviewEditor({
         const restoredRange = effectiveRange(sampleRef.current, duration);
         setRange(restoredRange);
         applyingExternalRangeRef.current = true;
-        region.setOptions({
-          start: restoredRange[0],
-          end: restoredRange[1],
-        });
+        region.setOptions({ start: restoredRange[0], end: restoredRange[1] });
         applyingExternalRangeRef.current = false;
       }
     });
@@ -172,29 +137,17 @@ export default function SamplePreviewEditor({
     };
   }, [sample.id, sample.audio_url, duration]);
 
-  // Keep the waveform aligned with values returned by the API or loaded later.
   useEffect(() => {
-    if (
-      !ready
-      || mountedSampleIdRef.current !== sample.id
-      || !regionRef.current
-    ) {
+    if (!ready || mountedSampleIdRef.current !== sample.id || !regionRef.current) {
       return;
     }
-
     const nextRange = effectiveRange(sample, duration);
-    const sameRange = (
-      Math.abs(nextRange[0] - range[0]) < 0.001
-      && Math.abs(nextRange[1] - range[1]) < 0.001
-    );
-
+    const sameRange =
+      Math.abs(nextRange[0] - range[0]) < 0.001 &&
+      Math.abs(nextRange[1] - range[1]) < 0.001;
     if (sameRange) return;
-
     applyingExternalRangeRef.current = true;
-    regionRef.current.setOptions({
-      start: nextRange[0],
-      end: nextRange[1],
-    });
+    regionRef.current.setOptions({ start: nextRange[0], end: nextRange[1] });
     applyingExternalRangeRef.current = false;
     setRange(nextRange);
   }, [
@@ -209,12 +162,10 @@ export default function SamplePreviewEditor({
   function playFromStart() {
     const wavesurfer = wavesurferRef.current;
     if (!wavesurfer) return;
-
     if (playing) {
       wavesurfer.pause();
       return;
     }
-
     wavesurfer.setTime(0);
     wavesurfer.play();
   }
@@ -223,12 +174,8 @@ export default function SamplePreviewEditor({
     const wavesurfer = wavesurferRef.current;
     const region = regionRef.current;
     if (!wavesurfer || !region) return;
-
-    if (playing) {
-      wavesurfer.pause();
-    } else {
-      region.play();
-    }
+    if (playing) wavesurfer.pause();
+    else region.play();
   }
 
   async function resetRange() {
@@ -240,16 +187,11 @@ export default function SamplePreviewEditor({
       },
       duration
     );
-
     setSaveError(null);
     applyingExternalRangeRef.current = true;
-    regionRef.current?.setOptions({
-      start: nextRange[0],
-      end: nextRange[1],
-    });
+    regionRef.current?.setOptions({ start: nextRange[0], end: nextRange[1] });
     applyingExternalRangeRef.current = false;
     setRange(nextRange);
-
     try {
       await onUpdateRef.current(sample.id, {
         preview_start_seconds: null,
@@ -269,8 +211,41 @@ export default function SamplePreviewEditor({
   }
 
   return (
-    <Stack gap="xs">
+    <Stack gap={4}>
       <Group align="center" gap="xs" wrap="nowrap">
+        <Stack gap={2} justify="center">
+          <ActionIcon
+            variant="subtle"
+            radius="xl"
+            disabled={!ready || saving}
+            onClick={playPreview}
+            aria-label={playing ? "Pause" : "Play preview"}
+            title={playing ? "Pause" : "Play selected preview"}
+          >
+            {playing ? <IconPlayerPause size={18} /> : <IconPlayerPlay size={18} />}
+          </ActionIcon>
+          <ActionIcon
+            variant="subtle"
+            radius="xl"
+            disabled={!ready || saving}
+            onClick={playFromStart}
+            aria-label="Play from start"
+            title="Play full sample from start"
+          >
+            <IconArrowAutofitRight size={18} />
+          </ActionIcon>
+          <ActionIcon
+            variant="subtle"
+            radius="xl"
+            disabled={!ready || saving}
+            onClick={resetRange}
+            aria-label="Reset preview range"
+            title="Reset preview range"
+          >
+            <IconCaretLeftRight size={18} />
+          </ActionIcon>
+        </Stack>
+
         <div
           ref={containerRef}
           style={{
@@ -284,50 +259,9 @@ export default function SamplePreviewEditor({
             minWidth: 0,
           }}
         />
-
-        <Stack gap={2} justify="center">
-          <ActionIcon
-            variant="subtle"
-            radius="xl"
-            disabled={!ready || saving}
-            onClick={playPreview}
-            aria-label={playing ? "Pause" : "Play preview"}
-            title={playing ? "Pause" : "Play selected preview"}
-          >
-            {playing ? (
-              <IconPlayerPause size={18} />
-            ) : (
-              <IconPlayerPlayFilled size={18} />
-            )}
-          </ActionIcon>
-
-          <ActionIcon
-            variant="subtle"
-            radius="xl"
-            disabled={!ready || saving}
-            onClick={playFromStart}
-            aria-label="Play from start"
-            title="Play full sample from start"
-          >
-            <IconArrowAutofitRightFilled size={18} />
-          </ActionIcon>
-
-          <ActionIcon
-            variant="subtle"
-            radius="xl"
-            disabled={!ready || saving}
-            onClick={resetRange}
-            aria-label="Reset preview range"
-            title="Reset to detected music start and full duration"
-          >
-            <IconCaretLeftRightFilled size={18} />
-          </ActionIcon>
-        </Stack>
       </Group>
 
-      {saveError && (
-        <Text size="xs" c="red">{saveError}</Text>
-      )}
+      {saveError && <Text size="xs" c="red">{saveError}</Text>}
     </Stack>
   );
 }
