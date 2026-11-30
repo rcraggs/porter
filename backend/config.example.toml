@@ -45,3 +45,46 @@ shared_tag_max = 10
 # Sample bonuses
 pinned = 8
 unassigned = 25
+
+same_recording_session = 20
+same_recording_day = 8
+
+name_similarity_high = 25
+name_similarity_medium = 15
+name_similarity_low = 7
+
+name_similarity_high_threshold = 90
+name_similarity_medium_threshold = 75
+name_similarity_low_threshold = 60
+
+[candidate_name_matching]
+
+strip_terms = [
+  "chorus",
+  "verse",
+  "bridge",
+  "intro",
+  "outro",
+  "prechorus",
+  "pre chorus",
+  "middle eight",
+  "middle 8",
+  "take",
+  "demo",
+  "idea",
+  "version",
+  "instrumental",
+  "vocal",
+  "alternative",
+  "alt",
+  "other"
+]
+
+strip_patterns = [
+  '\b(?:19|20)\d{2}[-_.]?\d{2}[-_.]?\d{2}\b',
+  '\b\d{8}(?:_\d{6})?\b',
+  '\bv\s*\d+\b',
+  '\bversion\s*\d+\b',
+  '\btake\s*\d+\b',
+  '\b\d+\b',
+]

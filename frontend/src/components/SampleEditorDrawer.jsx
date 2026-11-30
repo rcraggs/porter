@@ -10,6 +10,7 @@ import {
   Select,
   Stack,
   Text,
+  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -46,11 +47,13 @@ export default function SampleEditorDrawer({
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
 
   useEffect(() => {
     setEditingTitle(false);
     setTitle(sample?.title?.trim() || sample?.filename || "");
+    setNotes(sample?.notes ?? "");
   }, [sample]);
 
   if (!sample) return null;
@@ -75,6 +78,18 @@ export default function SampleEditorDrawer({
       }
     }
     setEditingTitle(false);
+  }
+
+  async function saveNotes() {
+    const nextNotes = notes.trim() || null;
+
+    if (nextNotes !== (sample.notes ?? null)) {
+      try {
+        await onUpdate(sample.id, { notes: nextNotes });
+      } catch {
+        setNotes(sample.notes ?? "");
+      }
+    }
   }
 
   return (
@@ -177,6 +192,19 @@ export default function SampleEditorDrawer({
                 />
               </Grid.Col>
             </Grid>
+
+
+            <Textarea
+              label="Notes"
+              placeholder="Add notes about this sample"
+              value={notes}
+              disabled={saving}
+              autosize
+              minRows={2}
+              maxRows={6}
+              onChange={(event) => setNotes(event.target.value)}
+              onBlur={saveNotes}
+            />
 
             <SongPicker
               sample={sample}

@@ -26,6 +26,30 @@ TEST_CANDIDATE_SCORING = {
 
     "pinned": 8,
     "unassigned": 5,
+    "same_recording_session": 20,
+    "same_recording_day": 8,
+    "name_similarity_high": 25,
+    "name_similarity_medium": 15,
+    "name_similarity_low": 7,
+    "name_similarity_high_threshold": 90,
+    "name_similarity_medium_threshold": 75,
+    "name_similarity_low_threshold": 60,
+}
+
+TEST_CANDIDATE_NAME_MATCHING = {
+    "strip_terms": [
+        "chorus", "verse", "bridge", "intro", "outro",
+        "prechorus", "pre chorus", "middle eight", "middle 8",
+        "take", "demo", "idea", "version", "instrumental", "vocal",
+    ],
+    "strip_patterns": [
+        r"\b(?:19|20)\d{2}[-_.]?\d{2}[-_.]?\d{2}\b",
+        r"\b\d{8}(?:_\d{6})?\b",
+        r"\bv\s*\d+\b",
+        r"\bversion\s*\d+\b",
+        r"\btake\s*\d+\b",
+        r"\b\d+\b",
+    ],
 }
 
 

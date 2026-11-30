@@ -150,6 +150,14 @@ def _validate_config(config: dict) -> None:
         "shared_tag_max",
         "pinned",
         "unassigned",
+        "same_recording_session",
+        "same_recording_day",
+        "name_similarity_high",
+        "name_similarity_medium",
+        "name_similarity_low",
+        "name_similarity_high_threshold",
+        "name_similarity_medium_threshold",
+        "name_similarity_low_threshold",
     )
 
     for name in required_scoring_values:
@@ -163,3 +171,36 @@ def _validate_config(config: dict) -> None:
                 f"candidate_scoring.{name} must not be negative"
             )
 
+
+    name_matching = config.get("candidate_name_matching")
+    if not isinstance(name_matching, dict):
+        raise ValueError(
+            "Missing [candidate_name_matching] configuration section"
+        )
+
+    strip_terms = name_matching.get("strip_terms")
+    if (
+        not isinstance(strip_terms, list)
+        or not all(isinstance(value, str) for value in strip_terms)
+    ):
+        raise ValueError(
+            "candidate_name_matching.strip_terms must be a list of strings"
+        )
+
+    strip_patterns = name_matching.get("strip_patterns")
+    if (
+        not isinstance(strip_patterns, list)
+        or not all(isinstance(value, str) for value in strip_patterns)
+    ):
+        raise ValueError(
+            "candidate_name_matching.strip_patterns must be a list of strings"
+        )
+
+    import re
+    for pattern in strip_patterns:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise ValueError(
+                f"Invalid candidate_name_matching strip pattern: {pattern}"
+            ) from exc

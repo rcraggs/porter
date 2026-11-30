@@ -1,6 +1,8 @@
 """Web routes for the music-samples application."""
 
 import mimetypes
+import re
+from difflib import SequenceMatcher
 from pathlib import Path
 from random import choice
 
@@ -30,6 +32,7 @@ class TagSelectionUpdate(BaseModel):
 
 class SampleUpdate(BaseModel):
     title: str | None = None
+    notes: str | None = None
     bpm: float | None = None
     time_signature: str | None = None
     preview_start_seconds: float | None = None
@@ -107,6 +110,7 @@ def serialise_sample(db, sample: Sample) -> dict:
         "id": sample.id,
         "filename": sample.filename,
         "title": sample.title,
+        "notes": sample.notes,
         "created_at": sample.created_at,
         "tags": get_sample_tags(db, sample.id),
         "session": (
@@ -299,6 +303,8 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
 
         if "title" in fields_set:
             sample.title = update.title.strip() if update.title else None
+        if "notes" in fields_set:
+            sample.notes = update.notes.strip() if update.notes else None
 
         if "bpm" in fields_set:
             if (
@@ -404,6 +410,7 @@ def duplicate_sample(sample_id: int) -> dict:
         duplicate = Sample(
             filename=source.filename,
             title=source.title,
+            notes=source.notes,
             content_hash=source.content_hash,
             path=source.path,
             created_at=source.created_at,
@@ -584,6 +591,10 @@ def get_song(song_id: int) -> dict:
 def _candidate_scoring_config() -> dict:
     return load_config()["candidate_scoring"]
 
+
+def _candidate_name_matching_config() -> dict:
+    return load_config()["candidate_name_matching"]
+
 def _tag_names(tags: list[dict], category: str) -> set[str]:
     return {
         tag["name"]
@@ -630,11 +641,104 @@ def _bpm_points(
     return 0
 
 
+def normalise_candidate_name(text: str | None, config: dict) -> str:
+    if not text:
+        return ""
+    value = Path(text).stem.casefold()
+    value = re.sub(r"[_\-.]+", " ", value)
+    for pattern in config["strip_patterns"]:
+        value = re.sub(pattern, " ", value, flags=re.IGNORECASE)
+    terms = sorted(
+        (term.casefold().strip() for term in config["strip_terms"] if term.strip()),
+        key=len,
+        reverse=True,
+    )
+    for term in terms:
+        value = re.sub(
+            rf"(?<!\w){re.escape(term)}(?!\w)",
+            " ",
+            value,
+            flags=re.IGNORECASE,
+        )
+    value = re.sub(r"[^\w\s]", " ", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    return value if len(value) >= 3 else ""
+
+
+def _token_similarity(first: str, second: str) -> int:
+    if not first or not second:
+        return 0
+    first_value = " ".join(sorted(set(first.split())))
+    second_value = " ".join(sorted(set(second.split())))
+    if first_value == second_value:
+        return 100
+    return round(100 * SequenceMatcher(None, first_value, second_value).ratio())
+
+
+def _best_name_similarity(
+    candidate: Sample,
+    included_samples: list[Sample],
+    config: dict,
+) -> tuple[int, str | None, str | None]:
+    candidate_values = [
+        (candidate.filename, normalise_candidate_name(candidate.filename, config)),
+        (candidate.title, normalise_candidate_name(candidate.title, config)),
+    ]
+    included_values = [
+        (value, normalise_candidate_name(value, config))
+        for included in included_samples
+        for value in (included.filename, included.title)
+    ]
+    best = (0, None, None)
+    for candidate_original, candidate_normalised in candidate_values:
+        if not candidate_normalised:
+            continue
+        for included_original, included_normalised in included_values:
+            if not included_normalised:
+                continue
+            similarity = _token_similarity(candidate_normalised, included_normalised)
+            if similarity > best[0]:
+                best = (similarity, candidate_original, included_original)
+    return best
+
+
+def _recording_context_reason(
+    sample: Sample,
+    included_samples: list[Sample],
+    scoring: dict,
+) -> dict:
+    if sample.session_id is not None and any(
+        included.session_id == sample.session_id
+        for included in included_samples
+    ):
+        return {
+            "label": "Recording session",
+            "points": scoring["same_recording_session"],
+            "detail": "Same session as an included sample",
+        }
+    sample_day = sample.created_at.date() if sample.created_at else None
+    if sample_day is not None and any(
+        included.created_at and included.created_at.date() == sample_day
+        for included in included_samples
+    ):
+        return {
+            "label": "Recording day",
+            "points": scoring["same_recording_day"],
+            "detail": "Recorded on the same day as an included sample",
+        }
+    return {
+        "label": "Recording context",
+        "points": 0,
+        "detail": "Different recording session and day",
+    }
+
+
 def _score_candidate(
     song: Song,
     song_tags: list[dict],
     sample: Sample,
     sample_tags: list[dict],
+    included_samples: list[Sample],
     requested_purpose: str | None = None,
 ) -> dict:
     scoring = _candidate_scoring_config()
@@ -755,6 +859,39 @@ def _score_candidate(
         "detail": "Not assigned to a song" if unassigned_points else "Already assigned to another song",
     })
 
+    recording_reason = _recording_context_reason(
+        sample,
+        included_samples,
+        scoring,
+    )
+    score += recording_reason["points"]
+    reasons.append(recording_reason)
+
+    similarity, candidate_name, included_name = _best_name_similarity(
+        sample,
+        included_samples,
+        _candidate_name_matching_config(),
+    )
+    if similarity >= scoring["name_similarity_high_threshold"]:
+        similarity_points = scoring["name_similarity_high"]
+    elif similarity >= scoring["name_similarity_medium_threshold"]:
+        similarity_points = scoring["name_similarity_medium"]
+    elif similarity >= scoring["name_similarity_low_threshold"]:
+        similarity_points = scoring["name_similarity_low"]
+    else:
+        similarity_points = 0
+    score += similarity_points
+    reasons.append({
+        "label": "Name similarity",
+        "points": similarity_points,
+        "detail": (
+            f'“{candidate_name}” matches “{included_name}” '
+            f'({similarity}% after normalisation)'
+            if candidate_name and included_name
+            else "No usable name match"
+        ),
+    })
+
     return {"score": score, "score_reasons": reasons}
 
 
@@ -784,6 +921,9 @@ def get_song_candidates(
         ).all()
 
         song_tags = get_song_tags(db, song.id)
+        included_samples = list(db.scalars(
+            select(Sample).where(Sample.song_id == song_id)
+        ).all())
         scored_candidates = []
 
         for sample in candidates:
@@ -793,6 +933,7 @@ def get_song_candidates(
                 song_tags,
                 sample,
                 sample_data["tags"],
+                included_samples,
                 requested_purpose=purpose,
             )
             sample_data.update(scoring)

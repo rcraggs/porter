@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 import app.database as database
 import app.web as web
 from app.database import Base
-from app.models import Sample, SampleTag, Song, Tag, TagCategory
+from app.models import RecordingSession, Sample, SampleTag, Song, Tag, TagCategory
 
 
 @pytest.fixture
@@ -273,3 +273,190 @@ def test_requested_purpose_does_not_filter_other_candidates(
         sample["filename"]
         for sample in response.json()["samples"]
     ] == ["untagged.mp3"]
+
+
+
+def _reason(candidate, label):
+    return next(
+        reason
+        for reason in candidate["score_reasons"]
+        if reason["label"] == label
+    )
+
+
+def test_normalises_case_dates_numbers_versions_and_configured_terms(
+    candidate_scoring,
+):
+    config = web._candidate_name_matching_config()
+
+    assert web.normalise_candidate_name(
+        "Apples_CHORUS_v2_20261130-183701.mp3",
+        config,
+    ) == "apples"
+    assert web.normalise_candidate_name(
+        "APPLES verse take 3",
+        config,
+    ) == "apples"
+
+
+def test_normalisation_ignores_empty_and_short_results(candidate_scoring):
+    config = web._candidate_name_matching_config()
+
+    assert web.normalise_candidate_name("Chorus V2 20261130.mp3", config) == ""
+    assert web.normalise_candidate_name("Go V2.mp3", config) == ""
+
+
+def test_same_session_scores_once_and_suppresses_same_day_bonus(
+    client,
+    test_database,
+    candidate_scoring,
+):
+    Session, tmp_path = test_database
+    recorded_at = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
+
+    with Session() as db:
+        session = RecordingSession(
+            session_id="session-one",
+            started_at=recorded_at,
+        )
+        song = Song(title="Apples", status="provisional")
+        db.add_all([session, song])
+        db.flush()
+
+        included = Sample(
+            filename="apples verse.mp3",
+            path=str(tmp_path / "included.mp3"),
+            created_at=recorded_at,
+            session_id=session.id,
+            song_id=song.id,
+        )
+        candidate = Sample(
+            filename="unrelated.mp3",
+            path=str(tmp_path / "candidate.mp3"),
+            created_at=recorded_at,
+            session_id=session.id,
+        )
+        db.add_all([included, candidate])
+        db.commit()
+        song_id = song.id
+
+    response = client.get(f"/songs/{song_id}/candidates")
+    candidate_data = response.json()["samples"][0]
+
+    assert _reason(candidate_data, "Recording session")["points"] == (
+        candidate_scoring["same_recording_session"]
+    )
+    assert not any(
+        reason["label"] == "Recording day"
+        for reason in candidate_data["score_reasons"]
+    )
+
+
+def test_same_day_different_session_gets_smaller_bonus(
+    client,
+    test_database,
+    candidate_scoring,
+):
+    Session, tmp_path = test_database
+    day = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
+
+    with Session() as db:
+        first_session = RecordingSession(
+            session_id="session-one",
+            started_at=day,
+        )
+        second_session = RecordingSession(
+            session_id="session-two",
+            started_at=day,
+        )
+        song = Song(title="Song", status="provisional")
+        db.add_all([first_session, second_session, song])
+        db.flush()
+        db.add_all([
+            Sample(
+                filename="included.mp3",
+                path=str(tmp_path / "included.mp3"),
+                created_at=day,
+                session_id=first_session.id,
+                song_id=song.id,
+            ),
+            Sample(
+                filename="candidate.mp3",
+                path=str(tmp_path / "candidate.mp3"),
+                created_at=day.replace(hour=17),
+                session_id=second_session.id,
+            ),
+        ])
+        db.commit()
+        song_id = song.id
+
+    candidate_data = client.get(
+        f"/songs/{song_id}/candidates"
+    ).json()["samples"][0]
+
+    assert _reason(candidate_data, "Recording day")["points"] == (
+        candidate_scoring["same_recording_day"]
+    )
+
+
+def test_filename_and_title_similarity_uses_best_normalised_match(
+    client,
+    test_database,
+    candidate_scoring,
+):
+    Session, tmp_path = test_database
+
+    with Session() as db:
+        song = Song(title="Apples", status="provisional")
+        db.add(song)
+        db.flush()
+        db.add_all([
+            Sample(
+                filename="20261124_apples_verse_v2.mp3",
+                title="Apples working verse",
+                path=str(tmp_path / "included.mp3"),
+                created_at=datetime(2026, 11, 24, tzinfo=timezone.utc),
+                song_id=song.id,
+            ),
+            Sample(
+                filename="20261130_other_take_3.mp3",
+                title="APPLES Chorus V4",
+                path=str(tmp_path / "candidate.mp3"),
+                created_at=datetime(2026, 11, 30, tzinfo=timezone.utc),
+            ),
+        ])
+        db.commit()
+        song_id = song.id
+
+    candidate_data = client.get(
+        f"/songs/{song_id}/candidates"
+    ).json()["samples"][0]
+    reason = _reason(candidate_data, "Name similarity")
+
+    assert reason["points"] == candidate_scoring["name_similarity_high"]
+    assert "100% after normalisation" in reason["detail"]
+    assert "APPLES Chorus V4" in reason["detail"]
+
+
+def test_no_included_samples_gives_no_context_or_similarity_bonus(
+    client,
+    test_database,
+):
+    Session, tmp_path = test_database
+    with Session() as db:
+        song = Song(title="Song", status="provisional")
+        candidate = Sample(
+            filename="apples chorus.mp3",
+            path=str(tmp_path / "candidate.mp3"),
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add_all([song, candidate])
+        db.commit()
+        song_id = song.id
+
+    candidate_data = client.get(
+        f"/songs/{song_id}/candidates"
+    ).json()["samples"][0]
+
+    assert _reason(candidate_data, "Recording context")["points"] == 0
+    assert _reason(candidate_data, "Name similarity")["points"] == 0

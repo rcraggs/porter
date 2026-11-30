@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import re
 
 from app.config import load_config
 
@@ -13,7 +14,7 @@ def write_config(tmp_path: Path, content: str) -> Path:
 def test_loads_valid_config(tmp_path):
     config_path = write_config(
         tmp_path,
-        """
+        r"""
 [database]
 url = "sqlite:///test.db"
 
@@ -49,6 +50,17 @@ shared_tag = 5
 shared_tag_max = 10
 pinned = 8
 unassigned = 5
+same_recording_session = 20
+same_recording_day = 8
+name_similarity_high = 25
+name_similarity_medium = 15
+name_similarity_low = 7
+name_similarity_high_threshold = 90
+name_similarity_medium_threshold = 75
+name_similarity_low_threshold = 60
+[candidate_name_matching]
+strip_terms = ["chorus", "verse", "take"]
+strip_patterns = ['\bv\s*\d+\b', '\b\d+\b']
 """,
     )
 
@@ -256,6 +268,17 @@ shared_tag = 5
 shared_tag_max = 10
 pinned = 8
 unassigned = 5
+same_recording_session = 20
+same_recording_day = 8
+name_similarity_high = 25
+name_similarity_medium = 15
+name_similarity_low = 7
+name_similarity_high_threshold = 90
+name_similarity_medium_threshold = 75
+name_similarity_low_threshold = 60
+[candidate_name_matching]
+strip_terms = ["chorus", "verse", "take"]
+strip_patterns = ['\bv\s*\d+\b', '\b\d+\b']
 """
 
 
@@ -300,5 +323,54 @@ def test_rejects_negative_candidate_scoring_value(tmp_path):
     with pytest.raises(
         ValueError,
         match="candidate_scoring.pinned must not be negative",
+    ):
+        load_config(config_path)
+
+
+
+def test_requires_candidate_name_matching_section(tmp_path):
+    content = VALID_CONFIG_WITH_SCORING.split(
+        "[candidate_name_matching]"
+    )[0]
+    config_path = write_config(tmp_path, content)
+
+    with pytest.raises(
+        ValueError,
+        match=r"Missing \[candidate_name_matching\] configuration section",
+    ):
+        load_config(config_path)
+
+
+def test_rejects_non_string_strip_terms(tmp_path):
+    config_path = write_config(
+        tmp_path,
+        VALID_CONFIG_WITH_SCORING.replace(
+            'strip_terms = ["chorus", "verse", "take"]',
+            'strip_terms = ["chorus", 12]',
+        ),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="candidate_name_matching.strip_terms must be a list of strings",
+    ):
+        load_config(config_path)
+
+
+def test_rejects_invalid_strip_pattern(tmp_path):
+    invalid_config = re.sub(
+        r"^strip_patterns\s*=.*$",
+        "strip_patterns = ['[']",
+        VALID_CONFIG_WITH_SCORING,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    assert invalid_config != VALID_CONFIG_WITH_SCORING
+
+    config_path = write_config(tmp_path, invalid_config)
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid candidate_name_matching strip pattern",
     ):
         load_config(config_path)
