@@ -34,7 +34,13 @@ function effectiveRange(sample, duration) {
   return [roundTime(start), roundTime(end)];
 }
 
-export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
+export default function SamplePreviewEditor({
+  sample,
+  saving,
+  onUpdate,
+  onPlaybackStart,
+  stopPlaybackToken = 0,
+}) {
   const containerRef = useRef(null);
   const wavesurferRef = useRef(null);
   const regionRef = useRef(null);
@@ -42,6 +48,7 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
   const mountedSampleIdRef = useRef(null);
   const onUpdateRef = useRef(onUpdate);
   const sampleRef = useRef(sample);
+  const onPlaybackStartRef = useRef(onPlaybackStart);
   const duration = Number(sample.duration_seconds) || 0;
   const [range, setRange] = useState(() => effectiveRange(sample, duration));
   const [ready, setReady] = useState(false);
@@ -55,6 +62,14 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
   useEffect(() => {
     sampleRef.current = sample;
   }, [sample]);
+
+  useEffect(() => {
+    onPlaybackStartRef.current = onPlaybackStart;
+  }, [onPlaybackStart]);
+
+  useEffect(() => {
+    wavesurferRef.current?.pause();
+  }, [stopPlaybackToken]);
 
   useEffect(() => {
     if (!containerRef.current || duration <= 0) return undefined;
@@ -93,7 +108,10 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
       setReady(true);
     });
 
-    wavesurfer.on("play", () => setPlaying(true));
+    wavesurfer.on("play", () => {
+      setPlaying(true);
+      onPlaybackStartRef.current?.();
+    });
     wavesurfer.on("pause", () => setPlaying(false));
     wavesurfer.on("finish", () => setPlaying(false));
 
@@ -128,6 +146,7 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
     });
 
     return () => {
+      wavesurfer.pause();
       wavesurfer.destroy();
       wavesurferRef.current = null;
       regionRef.current = null;

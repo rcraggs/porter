@@ -55,6 +55,7 @@ export default function SongPage() {
   const [error, setError] = useState(null);
   const [playingSample, setPlayingSample] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [stopPreviewPlaybackToken, setStopPreviewPlaybackToken] = useState(0);
   const [controlsOpened, setControlsOpened] = useState(false);
   const [songEditorOpened, setSongEditorOpened] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
@@ -477,7 +478,21 @@ export default function SongPage() {
     }
   }
 
+  function stopPagePlayback() {
+    const audio = audioRef.current;
+    if (audio && !audio.paused) {
+      audio.pause();
+    }
+    setIsPlaying(false);
+    setPlayingSample(null);
+  }
+
+  function handlePreviewPlaybackStart() {
+    stopPagePlayback();
+  }
+
   function handlePlay(sample) {
+    setStopPreviewPlaybackToken((current) => current + 1);
     const audio = audioRef.current;
     if (!audio) return;
 
@@ -725,11 +740,16 @@ export default function SongPage() {
         sample={selectedSample}
         opened={selectedSample !== null}
         saving={savingSample}
+          onPreviewPlaybackStart={handlePreviewPlaybackStart}
+          stopPreviewPlaybackToken={stopPreviewPlaybackToken}
         categories={tagCategories.filter(
           (category) => category.applies_to_samples
         )}
         songs={songs}
-        onClose={() => setSelectedSampleId(null)}
+        onClose={() => {
+          setStopPreviewPlaybackToken((current) => current + 1);
+          setSelectedSampleId(null);
+        }}
         onUpdate={updateSample}
         onTagsChange={updateSampleTags}
         onAssignSong={(targetSong) =>

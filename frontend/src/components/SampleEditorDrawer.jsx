@@ -41,6 +41,8 @@ export default function SampleEditorDrawer({
   onCreateSong,
   onDuplicate,
   onDelete,
+  onPreviewPlaybackStart,
+  stopPreviewPlaybackToken = 0,
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState("");
@@ -143,7 +145,13 @@ export default function SampleEditorDrawer({
           }}
         >
           <Stack gap="sm">
-            <SamplePreviewEditor sample={sample} saving={saving} onUpdate={onUpdate} />
+            <SamplePreviewEditor
+              sample={sample}
+              saving={saving}
+              onUpdate={onUpdate}
+              onPlaybackStart={onPreviewPlaybackStart}
+              stopPlaybackToken={stopPreviewPlaybackToken}
+            />
 
             <Grid gutter="xs">
               <Grid.Col span={{ base: 6, sm: 6 }}>

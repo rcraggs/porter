@@ -66,6 +66,7 @@ export default function SamplesPage() {
   const [movingSampleId, setMovingSampleId] = useState(null);
   const [playingSample, setPlayingSample] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [stopPreviewPlaybackToken, setStopPreviewPlaybackToken] = useState(0);
   const [selectedSampleId, setSelectedSampleId] = useState(null);
   const [selectedSongId, setSelectedSongId] = useState(null);
   const [savingSample, setSavingSample] = useState(false);
@@ -408,7 +409,21 @@ export default function SamplesPage() {
     }
   }
 
+  function stopPagePlayback() {
+    const audio = audioRef.current;
+    if (audio && !audio.paused) {
+      audio.pause();
+    }
+    setIsPlaying(false);
+    setPlayingSample(null);
+  }
+
+  function handlePreviewPlaybackStart() {
+    stopPagePlayback();
+  }
+
   function handlePlay(sample) {
+    setStopPreviewPlaybackToken((current) => current + 1);
     const audio = audioRef.current;
     if (!audio) return;
     if (playingSample?.id === sample.id) {
@@ -512,9 +527,14 @@ export default function SamplesPage() {
         sample={selectedSample}
         opened={selectedSample !== null}
         saving={savingSample}
+          onPreviewPlaybackStart={handlePreviewPlaybackStart}
+          stopPreviewPlaybackToken={stopPreviewPlaybackToken}
         categories={tagCategories.filter((category) => category.applies_to_samples)}
         songs={songs}
-        onClose={() => setSelectedSampleId(null)}
+        onClose={() => {
+          setStopPreviewPlaybackToken((current) => current + 1);
+          setSelectedSampleId(null);
+        }}
         onUpdate={updateSample}
         onTagsChange={updateSampleTags}
         onAssignSong={(song) =>
