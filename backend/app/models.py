@@ -163,6 +163,9 @@ class Sample(Base):
     song_id: Mapped[int | None] = mapped_column(
         ForeignKey("songs.id"), nullable=True
     )
+    triaged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     music_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     preview_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)

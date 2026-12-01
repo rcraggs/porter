@@ -40,13 +40,14 @@ import "../components/SampleCard.css";
 
 export const STATUS_ORDER = {
   Current: 0,
-  Finished: 3,
-  Recorded: 4,
-  Abandoned: 5,
+  Finished: 4,
+  Recorded: 5,
+  Abandoned: 6,
 };
 
 const NO_STATUS_ORDER = 1;
-const UNASSIGNED_ORDER = 2;
+const INBOX_ORDER = 2;
+const UNASSIGNED_ORDER = 3;
 export function songStatus(song) {
   return (
     song?.tags?.find(
@@ -223,23 +224,31 @@ export default function SamplesPage() {
   const groups = useMemo(() => {
     const grouped = new Map();
     for (const sample of filteredSamples) {
-      const key = sample.song ? `song:${sample.song.id}` : "unassigned";
+      const key = sample.song
+        ? `song:${sample.song.id}`
+        : sample.triaged_at
+          ? "unassigned"
+          : "inbox";
       if (!grouped.has(key)) grouped.set(key, { key, song: sample.song, samples: [] });
       grouped.get(key).samples.push(sample);
     }
     return Array.from(grouped.values()).sort((first, second) => {
-      const firstOrder = first.key === "unassigned"
-        ? UNASSIGNED_ORDER
-        : STATUS_ORDER[songStatus(first.song)] ?? NO_STATUS_ORDER;
+      const firstOrder = first.key === "inbox"
+        ? INBOX_ORDER
+        : first.key === "unassigned"
+          ? UNASSIGNED_ORDER
+          : STATUS_ORDER[songStatus(first.song)] ?? NO_STATUS_ORDER;
 
-      const secondOrder = second.key === "unassigned"
-        ? UNASSIGNED_ORDER
-        : STATUS_ORDER[songStatus(second.song)] ?? NO_STATUS_ORDER;
+      const secondOrder = second.key === "inbox"
+        ? INBOX_ORDER
+        : second.key === "unassigned"
+          ? UNASSIGNED_ORDER
+          : STATUS_ORDER[songStatus(second.song)] ?? NO_STATUS_ORDER;
 
       const orderDifference = firstOrder - secondOrder;
       if (orderDifference !== 0) return orderDifference;
 
-      if (first.key === "unassigned" || second.key === "unassigned") {
+      if (["inbox", "unassigned"].includes(first.key) || ["inbox", "unassigned"].includes(second.key)) {
         return 0;
       }
 
@@ -432,14 +441,35 @@ export default function SamplesPage() {
     setMovingSampleId(sampleId);
     setError(null);
     try {
-      await assignSampleToSong(sampleId, song?.id ?? null);
+      const result = await assignSampleToSong(sampleId, song?.id ?? null);
       setSamples((current) => current.map((sample) =>
-        sample.id === sampleId ? { ...sample, song: song ?? null } : sample
+        sample.id === sampleId
+          ? { ...sample, song: song ?? null, triaged_at: result.triaged_at }
+          : sample
       ));
     } catch (err) {
       setError(err.message);
     } finally {
       setMovingSampleId(null);
+    }
+  }
+
+  async function setSampleTriage(sampleId, destination) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await fetch(`/samples/${sampleId}/triage/${destination}`, { method: "POST" });
+      if (!response.ok) throw new Error(`Failed to move sample to ${destination} (${response.status})`);
+      const updatedSample = await response.json();
+      setSamples((current) => current.map((sample) =>
+        sample.id === sampleId ? updatedSample : sample
+      ));
+      return updatedSample;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
     }
   }
 
@@ -464,7 +494,7 @@ export default function SamplesPage() {
       setSamples((current) =>
         current.map((item) =>
           item.id === sample.id
-            ? { ...item, song: result.song }
+            ? { ...item, song: result.song, triaged_at: item.triaged_at ?? new Date().toISOString() }
             : item
         )
       );
@@ -481,7 +511,13 @@ export default function SamplesPage() {
     if (!target || sourceSampleId === target.sample?.id) return;
     try {
       if (target.type === "group") {
-        await moveSampleToSong(sourceSampleId, target.song);
+        if (target.groupKey === "inbox") {
+          await setSampleTriage(sourceSampleId, "inbox");
+        } else if (target.groupKey === "unassigned") {
+          await setSampleTriage(sourceSampleId, "unassigned");
+        } else {
+          await moveSampleToSong(sourceSampleId, target.song);
+        }
       } else if (target.type === "sample") {
         if (target.sample.song) {
           await moveSampleToSong(sourceSampleId, target.sample.song);
@@ -494,7 +530,7 @@ export default function SamplesPage() {
           if (!response.ok) throw new Error(`Failed to create group (${response.status})`);
           const result = await response.json();
           setSamples((current) => current.map((sample) =>
-            result.sample_ids.includes(sample.id) ? { ...sample, song: result.song } : sample
+            result.sample_ids.includes(sample.id) ? { ...sample, song: result.song, triaged_at: sample.triaged_at ?? new Date().toISOString() } : sample
           ));
         }
       }
@@ -541,6 +577,13 @@ export default function SamplesPage() {
     audio.play().catch((err) => setError(`Audio playback failed: ${err.message}`));
   }
 
+  function scrollToGroup(groupKey) {
+    document.getElementById(`sample-group-${groupKey}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
   if (loading) {
     return <Center py="xl"><Stack align="center"><Loader /><Text c="dimmed">Loading samples…</Text></Stack></Center>;
   }
@@ -550,13 +593,24 @@ export default function SamplesPage() {
       <Container component="main" className="samples-page" size="sm" py={{ base: "md", sm: "xl" }}>
         <Stack gap="lg">
           <Group justify="space-between">
-            <Button
-              onClick={startIngest}
-              disabled={ingestRunning}
-              leftSection={ingestRunning ? <Loader size="xs" /> : undefined}
-            >
-              {ingestRunning ? "Ingesting…" : "Ingest"}
-            </Button>
+            <Group gap="xs">
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                onClick={() => scrollToGroup("inbox")}
+              >
+                Inbox
+              </Button>
+
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                onClick={() => scrollToGroup("unassigned")}
+              >
+                Unassigned
+              </Button>
+            </Group>
+
             <ActionIcon
               variant={activeFilterCount > 0 ? "light" : "subtle"}
               size="lg"
@@ -654,6 +708,9 @@ export default function SamplesPage() {
         onCreateSong={() =>
           createSongFromSample(selectedSample)
         }
+        onLeaveUnassigned={() =>
+          setSampleTriage(selectedSample.id, "unassigned")
+        }
         onDuplicate={duplicateSample}
         onDelete={deleteSample}
       />
@@ -706,6 +763,18 @@ export default function SamplesPage() {
               }
             />
           </Stack>
+          <Stack gap="sm">
+            <Title order={3} size="h5">Ingest</Title>
+
+            <Button
+              onClick={startIngest}
+              disabled={ingestRunning}
+              leftSection={ingestRunning ? <Loader size="xs" /> : undefined}
+            >
+              {ingestRunning ? "Ingesting…" : "Ingest"}
+            </Button>
+          </Stack>
+
         </Stack>
       </Drawer>
     </>
@@ -721,11 +790,12 @@ function DroppableGroup({
 }) {
   const { isOver, setNodeRef } = useDroppable({
     id: group.key,
-    data: { type: "group", song: group.song },
+    data: { type: "group", song: group.song, groupKey: group.key },
   });
   return (
     <Paper
       ref={setNodeRef}
+      id={`sample-group-${group.key}`}
       component="section"
       className={`sample-group ${isOver ? "drop-target" : ""}`}
       withBorder
@@ -763,7 +833,7 @@ function DroppableGroup({
                 {group.song.title}
               </Title>
             </Group>
-          ) : <Title order={2} size="h4">Unassigned</Title>}
+          ) : <Title order={2} size="h4">{group.key === "inbox" ? "Inbox" : "Unassigned"}</Title>}
           <Badge
               variant="light"
               color={group.song ? "blue" : "gray"}

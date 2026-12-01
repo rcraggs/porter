@@ -41,6 +41,7 @@ export default function SongPicker({
   onAssign,
   onRemove,
   onCreate,
+  onLeaveUnassigned,
 }) {
   const [includeInactive, setIncludeInactive] = useState(false);
   const availableSongs = useMemo(
@@ -121,9 +122,16 @@ export default function SongPicker({
           checked={includeInactive}
           onChange={(event) => setIncludeInactive(event.currentTarget.checked)}
         />
-        <Button variant="filled" disabled={busy} onClick={onCreate}>
-          Create new song
-        </Button>
+        <Group grow>
+          <Button variant="filled" disabled={busy} onClick={onCreate}>
+            Create new song
+          </Button>
+          {!sample.triaged_at && (
+            <Button variant="light" disabled={busy} onClick={onLeaveUnassigned}>
+              Unassigned
+            </Button>
+          )}
+        </Group>
       </Stack>
     </Paper>
   );

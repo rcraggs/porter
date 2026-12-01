@@ -40,6 +40,7 @@ export default function SampleEditorDrawer({
   onAssignSong,
   onRemoveSong,
   onCreateSong,
+  onLeaveUnassigned,
   onDuplicate,
   onDelete,
   onPreviewPlaybackStart,
@@ -206,6 +207,7 @@ export default function SampleEditorDrawer({
               onAssign={onAssignSong}
               onRemove={onRemoveSong}
               onCreate={onCreateSong}
+              onLeaveUnassigned={onLeaveUnassigned}
             />
 
             <TagWall
