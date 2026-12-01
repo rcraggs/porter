@@ -775,6 +775,19 @@ export default function SamplesPage() {
             </Button>
           </Stack>
 
+          <Stack gap="sm">
+            <Title order={3} size="h5">Administration</Title>
+            <Button
+              variant="light"
+              onClick={() => {
+                setControlsOpened(false);
+                navigate("/tags");
+              }}
+            >
+              Manage tags
+            </Button>
+          </Stack>
+
         </Stack>
       </Drawer>
     </>

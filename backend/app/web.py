@@ -25,8 +25,10 @@ from app.models import (
     TagCategory,
 )
 from app.workflow import run_ingest_workflow
+from app.tag_admin import router as tag_admin_router
 
 app = FastAPI(title="Music Samples")
+app.include_router(tag_admin_router)
 
 _ingest_lock = Lock()
 _ingest_state = {
