@@ -24,26 +24,7 @@ import {
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-async function api(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: options.body
-      ? { "Content-Type": "application/json", ...options.headers }
-      : options.headers,
-  });
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const body = await response.json();
-      message = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
-    } catch {
-      // Keep the HTTP status message.
-    }
-    throw new Error(message);
-  }
-  return response.status === 204 ? null : response.json();
-}
+import { tagsRepository } from "../data/tagsRepository";
 
 function move(items, index, direction) {
   const target = index + direction;
@@ -63,7 +44,7 @@ export default function TagsPage() {
   const [showRetired, setShowRetired] = useState(false);
 
   async function load() {
-    const data = await api("/tag-admin/categories");
+    const data = await tagsRepository.listAdmin();
     setCategories(data);
   }
 

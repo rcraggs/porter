@@ -36,6 +36,10 @@ import { useSampleFilters } from "../context/SampleFilterContext";
 import StatusIndicator, { getStatusBackground } from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
 import SongPicker from "../components/SongPicker";
+import { ingestRepository } from "../data/ingestRepository";
+import { libraryRepository } from "../data/libraryRepository";
+import { samplesRepository } from "../data/samplesRepository";
+import { songsRepository } from "../data/songsRepository";
 import "../components/SampleCard.css";
 
 export const STATUS_ORDER = {
@@ -93,26 +97,12 @@ export default function SamplesPage() {
     const controller = new AbortController();
     async function loadPageData() {
       try {
-        const [
-          samplesResponse,
-          categoriesResponse,
-          songsResponse,
-        ] = await Promise.all([
-          fetch("/samples", { signal: controller.signal }),
-          fetch("/tag-categories", { signal: controller.signal }),
-          fetch("/songs", { signal: controller.signal }),
-        ]);
-        if (!samplesResponse.ok) throw new Error(`Failed to load samples (${samplesResponse.status})`);
-        if (!categoriesResponse.ok) throw new Error(`Failed to load tag categories (${categoriesResponse.status})`);
-        if (!songsResponse.ok) throw new Error(`Failed to load songs (${songsResponse.status})`);
-        const [samplesData, categoriesData, songsData] = await Promise.all([
-          samplesResponse.json(),
-          categoriesResponse.json(),
-          songsResponse.json(),
-        ]);
-        setSamples(samplesData);
-        setTagCategories(categoriesData);
-        setSongs(songsData);
+        const data = await libraryRepository.load({
+          signal: controller.signal,
+        });
+        setSamples(data.samples);
+        setTagCategories(data.tagCategories);
+        setSongs(data.songs);
       } catch (err) {
         if (err.name !== "AbortError") setError(err.message);
       } finally {
@@ -124,18 +114,9 @@ export default function SamplesPage() {
   }, []);
 
   async function refreshSamplesAndSongs() {
-    const [samplesResponse, songsResponse] = await Promise.all([
-      fetch("/samples"),
-      fetch("/songs"),
-    ]);
-    if (!samplesResponse.ok) throw new Error(`Failed to refresh samples (${samplesResponse.status})`);
-    if (!songsResponse.ok) throw new Error(`Failed to refresh songs (${songsResponse.status})`);
-    const [samplesData, songsData] = await Promise.all([
-      samplesResponse.json(),
-      songsResponse.json(),
-    ]);
-    setSamples(samplesData);
-    setSongs(songsData);
+    const data = await libraryRepository.refreshSamplesAndSongs();
+    setSamples(data.samples);
+    setSongs(data.songs);
   }
 
   function ingestSuccessMessage(status) {
@@ -145,9 +126,7 @@ export default function SamplesPage() {
   }
 
   async function checkIngestStatus(signal) {
-    const response = await fetch("/ingest/status", { signal });
-    if (!response.ok) throw new Error(`Failed to check ingest status (${response.status})`);
-    const status = await response.json();
+    const status = await ingestRepository.status({ signal });
     if (status.status === "running") {
       ingestFinishedRef.current = false;
       setIngestRunning(true);
@@ -194,23 +173,13 @@ export default function SamplesPage() {
     setIngestMessage(null);
     ingestFinishedRef.current = false;
     try {
-      const response = await fetch("/ingest", { method: "POST" });
-      if (response.status === 409) {
+      await ingestRepository.start();
+      setIngestRunning(true);
+    } catch (err) {
+      if (err.status === 409) {
         setIngestRunning(true);
         return;
       }
-      if (!response.ok) {
-        let detail = `Failed to start ingest (${response.status})`;
-        try {
-          const body = await response.json();
-          detail = body.detail ?? body.error ?? body.message ?? detail;
-        } catch {
-          // Use the HTTP status message when there is no JSON response body.
-        }
-        throw new Error(detail);
-      }
-      setIngestRunning(true);
-    } catch (err) {
       setIngestRunning(false);
       setError(err.message);
     }
@@ -278,13 +247,7 @@ export default function SamplesPage() {
     setSavingSong(true);
     setError(null);
     try {
-      const response = await fetch(`/songs/${songId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changes),
-      });
-      if (!response.ok) throw new Error(`Failed to update song (${response.status})`);
-      const updatedSong = await response.json();
+      const updatedSong = await songsRepository.update(songId, changes);
       replaceSong(updatedSong);
       return updatedSong;
     } catch (err) {
@@ -299,13 +262,9 @@ export default function SamplesPage() {
     setSavingSong(true);
     setError(null);
     try {
-      const response = await fetch(`/songs/${songId}/tags/${categoryId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tag_ids: tagIds }),
-      });
-      if (!response.ok) throw new Error(`Failed to update song tags (${response.status})`);
-      replaceSong(await response.json());
+      replaceSong(
+        await songsRepository.updateTags(songId, categoryId, tagIds),
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -316,25 +275,12 @@ export default function SamplesPage() {
   async function updateSample(sampleId, changes) {
     setSavingSample(true);
     setError(null);
-
     try {
-      const response = await fetch(`/samples/${sampleId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changes),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to update sample (${response.status})`);
-      }
-
-      const updatedSample = await response.json();
+      const updatedSample = await samplesRepository.update(sampleId, changes);
       setSamples((current) =>
         current.map((sample) =>
-          sample.id === sampleId
-            ? { ...sample, ...updatedSample }
-            : sample
-        )
+          sample.id === sampleId ? { ...sample, ...updatedSample } : sample,
+        ),
       );
       return updatedSample;
     } catch (err) {
@@ -349,13 +295,7 @@ export default function SamplesPage() {
     setSavingSample(true);
     setError(null);
     try {
-      const response = await fetch(`/samples/${sample.id}/duplicate`, {
-        method: "POST",
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to duplicate sample (${response.status})`);
-      }
-      const duplicate = await response.json();
+      const duplicate = await samplesRepository.duplicate(sample.id);
       setSamples((current) => [duplicate, ...current]);
       setSelectedSampleId(duplicate.id);
       return duplicate;
@@ -371,14 +311,9 @@ export default function SamplesPage() {
     setSavingSample(true);
     setError(null);
     try {
-      const response = await fetch(`/samples/${sample.id}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to delete sample (${response.status})`);
-      }
+      const result = await samplesRepository.delete(sample.id);
       setSamples((current) =>
-        current.filter((item) => item.id !== sample.id)
+        current.filter((item) => item.id !== sample.id),
       );
       setSelectedSampleId(null);
       if (playingSample?.id === sample.id) {
@@ -386,7 +321,7 @@ export default function SamplesPage() {
         setPlayingSample(null);
         setIsPlaying(false);
       }
-      return response.json();
+      return result;
     } catch (err) {
       setError(err.message);
       throw err;
@@ -413,12 +348,7 @@ export default function SamplesPage() {
       return { ...sample, tags: [...existing, ...selected] };
     }));
     try {
-      const response = await fetch(`/samples/${sampleId}/tags/${categoryId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tag_ids: tagIds }),
-      });
-      if (!response.ok) throw new Error(`Failed to update tags (${response.status})`);
+      await samplesRepository.updateTags(sampleId, categoryId, tagIds);
     } catch (err) {
       setSamples(previousSamples);
       setError(err.message);
@@ -428,13 +358,7 @@ export default function SamplesPage() {
   }
 
   async function assignSampleToSong(sampleId, songId) {
-    const response = await fetch(`/samples/${sampleId}/song`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ song_id: songId }),
-    });
-    if (!response.ok) throw new Error(`Failed to assign sample (${response.status})`);
-    return response.json();
+    return samplesRepository.assignToSong(sampleId, songId);
   }
 
   async function moveSampleToSong(sampleId, song) {
@@ -458,12 +382,14 @@ export default function SamplesPage() {
     setSavingSample(true);
     setError(null);
     try {
-      const response = await fetch(`/samples/${sampleId}/triage/${destination}`, { method: "POST" });
-      if (!response.ok) throw new Error(`Failed to move sample to ${destination} (${response.status})`);
-      const updatedSample = await response.json();
-      setSamples((current) => current.map((sample) =>
-        sample.id === sampleId ? updatedSample : sample
-      ));
+      const updatedSample = destination === "inbox"
+        ? await samplesRepository.moveToInbox(sampleId)
+        : await samplesRepository.leaveUnassigned(sampleId);
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId ? updatedSample : sample,
+        ),
+      );
       return updatedSample;
     } catch (err) {
       setError(err.message);
@@ -476,27 +402,19 @@ export default function SamplesPage() {
   async function createSongFromSample(sample) {
     setSavingSample(true);
     setError(null);
-
     try {
-      const response = await fetch(
-        `/songs/from-sample/${sample.id}`,
-        { method: "POST" }
-      );
-
-      if (!response.ok) {
-        throw new Error(
-          `Failed to create song (${response.status})`
-        );
-      }
-
-      const result = await response.json();
+      const result = await songsRepository.createFromSample(sample.id);
       setSongs((current) => [result.song, ...current]);
       setSamples((current) =>
         current.map((item) =>
           item.id === sample.id
-            ? { ...item, song: result.song, triaged_at: item.triaged_at ?? new Date().toISOString() }
-            : item
-        )
+            ? {
+                ...item,
+                song: result.song,
+                triaged_at: item.triaged_at ?? new Date().toISOString(),
+              }
+            : item,
+        ),
       );
     } catch (err) {
       setError(err.message);
@@ -522,13 +440,10 @@ export default function SamplesPage() {
         if (target.sample.song) {
           await moveSampleToSong(sourceSampleId, target.sample.song);
         } else {
-          const response = await fetch("/songs/from-samples", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sample_ids: [sourceSampleId, target.sample.id] }),
-          });
-          if (!response.ok) throw new Error(`Failed to create group (${response.status})`);
-          const result = await response.json();
+          const result = await songsRepository.createFromSamples([
+            sourceSampleId,
+            target.sample.id,
+          ]);
           setSamples((current) => current.map((sample) =>
             result.sample_ids.includes(sample.id) ? { ...sample, song: result.song, triaged_at: sample.triaged_at ?? new Date().toISOString() } : sample
           ));
