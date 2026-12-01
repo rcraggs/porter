@@ -7,7 +7,13 @@ import {
 
 class MemoryCache {
   constructor() { this.items = new Map(); }
-  key(request) { return new Request(request).url; }
+  key(request) {
+    if (request instanceof Request) {
+      return request.url;
+    }
+
+    return new URL(request, window.location.origin).href;
+  }
   async match(request) { return this.items.get(this.key(request)); }
   async put(request, response) { this.items.set(this.key(request), response); }
   async keys() { return [...this.items.keys()].map((url) => new Request(url)); }

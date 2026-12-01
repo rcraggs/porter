@@ -28,9 +28,14 @@ export function eligibleAudioSamples(samples) {
 }
 
 function audioRequest(sample) {
-  return new Request(sample.audio_url || samplesRepository.audioUrl(sample.id), {
-    credentials: "same-origin",
-  });
+  const path = sample.audio_url || samplesRepository.audioUrl(sample.id);
+
+  return new Request(
+    new URL(path, window.location.origin).href,
+    {
+      credentials: "same-origin",
+    },
+  );
 }
 
 function sampleIdFromAudioUrl(url) {
