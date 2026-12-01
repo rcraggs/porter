@@ -24,6 +24,8 @@ import SampleList from "../components/SampleList";
 import StatusIndicator from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
 import { useSampleFilters } from "../context/SampleFilterContext";
+import { useAudioSync } from "../context/AudioSyncContext";
+import { useServerStatus } from "../context/ServerStatusContext";
 import { libraryRepository } from "../data/libraryRepository";
 import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
@@ -44,6 +46,8 @@ export default function SongPage() {
     filterSamples,
     filterSongSamples,
   } = useSampleFilters();
+  const { serverAvailable } = useServerStatus();
+  const { audioAvailable, ensureAudioAvailable } = useAudioSync();
 
   const [song, setSong] = useState(null);
   const [samples, setSamples] = useState([]);
@@ -67,6 +71,13 @@ export default function SongPage() {
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const audioRef = useRef(null);
   const previewEndRef = useRef(null);
+
+  useEffect(() => {
+    if (!serverAvailable) {
+      setSelectedSampleId(null);
+      setSongEditorOpened(false);
+    }
+  }, [serverAvailable]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -329,7 +340,8 @@ export default function SongPage() {
     stopPagePlayback();
   }
 
-  function handlePlay(sample) {
+  async function handlePlay(sample) {
+    if (!(await ensureAudioAvailable(sample))) return;
     setStopPreviewPlaybackToken((current) => current + 1);
     const audio = audioRef.current;
     if (!audio) return;
@@ -460,6 +472,7 @@ export default function SongPage() {
                 <Title order={1} size="h2">
                   {song.title}
                 </Title>
+                {serverAvailable && (
                 <ActionIcon
                   variant="subtle"
                   aria-label="Edit song"
@@ -468,6 +481,7 @@ export default function SongPage() {
                 >
                   <IconPencil size={20} stroke={1.8} aria-hidden="true" />
                 </ActionIcon>
+                )}
               </Group>
 
               <Group gap="xs">
@@ -501,7 +515,8 @@ export default function SongPage() {
             <SampleList
               samples={visibleSongSamples}
               onPlay={handlePlay}
-              onOpen={(sample) => setSelectedSampleId(sample.id)}
+              audioAvailable={audioAvailable}
+              onOpen={serverAvailable ? (sample) => setSelectedSampleId(sample.id) : undefined}
               playingSampleId={playingSample?.id ?? null}
               isPlaying={isPlaying}
               showStatusEmoji={showStatusIcons}
@@ -513,48 +528,49 @@ export default function SongPage() {
               }
             />
           </Stack>
+          {serverAvailable && (
+            <Stack gap="xs">
+              <Group justify="space-between" align="center">
+                <Title order={2} size="h4">
+                  Candidate samples
+                </Title>
+                <Badge variant="light">
+                  {visibleCandidateSamples.length}
+                </Badge>
+              </Group>
 
-          <Stack gap="xs">
-            <Group justify="space-between" align="center">
-              <Title order={2} size="h4">
-                Candidate samples
-              </Title>
-              <Badge variant="light">
-                {visibleCandidateSamples.length}
-              </Badge>
-            </Group>
+              <Select
+                label="Looking for:"
+                data={purposeOptions}
+                value={requestedPurpose ?? ""}
+                onChange={(value) =>
+                  setRequestedPurpose(value || null)
+                }
+                allowDeselect={false}
+                searchable
+                clearable={false}
+              />
 
-            <Select
-              label="Looking for:"
-              data={purposeOptions}
-              value={requestedPurpose ?? ""}
-              onChange={(value) =>
-                setRequestedPurpose(value || null)
-              }
-              allowDeselect={false}
-              searchable
-              clearable={false}
-            />
-
-            <SampleList
-              samples={visibleCandidateSamples}
-              onPlay={handlePlay}
-              onOpen={(sample) => setSelectedSampleId(sample.id)}
-              playingSampleId={playingSample?.id ?? null}
-              isPlaying={isPlaying}
-              showStatusEmoji={showStatusIcons}
-              showStatusBackground={showStatusBackground}
-              showRecommendationInfo
-                            onAddToSong={addSampleToSong}
-              addingSampleIds={addingSampleIds}
-              emptyMessage={
-                activeFilterCount > 0
-                  ? "No candidate samples match the current filters."
-                  : "No candidate samples are available."
-              }
-            />
-          </Stack>
-
+              <SampleList
+                samples={visibleCandidateSamples}
+                onPlay={handlePlay}
+                audioAvailable={audioAvailable}
+                onOpen={serverAvailable ? (sample) => setSelectedSampleId(sample.id) : undefined}
+                playingSampleId={playingSample?.id ?? null}
+                isPlaying={isPlaying}
+                showStatusEmoji={showStatusIcons}
+                showStatusBackground={showStatusBackground}
+                showRecommendationInfo
+                              onAddToSong={serverAvailable ? addSampleToSong : undefined}
+                addingSampleIds={addingSampleIds}
+                emptyMessage={
+                  activeFilterCount > 0
+                    ? "No candidate samples match the current filters."
+                    : "No candidate samples are available."
+                }
+              />
+            </Stack>
+          )}
           <audio
             ref={audioRef}
             onPlay={() => setIsPlaying(true)}
@@ -576,7 +592,7 @@ export default function SongPage() {
 
       <SampleEditorDrawer
         sample={selectedSample}
-        opened={selectedSample !== null}
+        opened={serverAvailable && selectedSample !== null}
         saving={savingSample}
           onPreviewPlaybackStart={handlePreviewPlaybackStart}
           stopPreviewPlaybackToken={stopPreviewPlaybackToken}
@@ -603,7 +619,7 @@ export default function SongPage() {
 
       <SongEditorDrawer
         song={song}
-        opened={songEditorOpened}
+        opened={serverAvailable && songEditorOpened}
         categories={tagCategories.filter(
           (category) => category.applies_to_songs
         )}

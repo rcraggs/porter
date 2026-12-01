@@ -23,6 +23,7 @@ import {
   Switch,
   Text,
   Title,
+  ScrollArea,
 } from "@mantine/core";
 import { IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,8 +34,11 @@ import SampleList from "../components/SampleList";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
 import SampleEditorDrawer from "../components/SampleEditorDrawer";
 import { useSampleFilters } from "../context/SampleFilterContext";
+import { useAudioSync } from "../context/AudioSyncContext";
+import { useServerStatus } from "../context/ServerStatusContext";
 import StatusIndicator, { getStatusBackground } from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
+import OfflineStoragePanel from "../components/OfflineStoragePanel";
 import SongPicker from "../components/SongPicker";
 import { ingestRepository } from "../data/ingestRepository";
 import { libraryRepository } from "../data/libraryRepository";
@@ -63,6 +67,8 @@ export function songStatus(song) {
 export default function SamplesPage() {
   const navigate = useNavigate();
   const { filterSamples, activeFilterCount } = useSampleFilters();
+  const { serverAvailable } = useServerStatus();
+  const { audioAvailable, ensureAudioAvailable } = useAudioSync();
   const [samples, setSamples] = useState([]);
   const [tagCategories, setTagCategories] = useState([]);
   const [songs, setSongs] = useState([]);
@@ -92,6 +98,13 @@ export default function SamplesPage() {
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } })
   );
+
+  useEffect(() => {
+    if (!serverAvailable) {
+      setSelectedSampleId(null);
+      setSelectedSongId(null);
+    }
+  }, [serverAvailable]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -144,15 +157,16 @@ export default function SamplesPage() {
   }
 
   useEffect(() => {
+    if (!serverAvailable) return undefined;
     const controller = new AbortController();
     checkIngestStatus(controller.signal).catch((err) => {
       if (err.name !== "AbortError") setError(err.message);
     });
     return () => controller.abort();
-  }, []);
+  }, [serverAvailable]);
 
   useEffect(() => {
-    if (!ingestRunning) return undefined;
+    if (!serverAvailable || !ingestRunning) return undefined;
     const controller = new AbortController();
     const intervalId = window.setInterval(() => {
       checkIngestStatus(controller.signal).catch((err) => {
@@ -166,7 +180,7 @@ export default function SamplesPage() {
       controller.abort();
       window.clearInterval(intervalId);
     };
-  }, [ingestRunning]);
+  }, [ingestRunning, serverAvailable]);
 
   async function startIngest() {
     setError(null);
@@ -469,7 +483,8 @@ export default function SamplesPage() {
     stopPagePlayback();
   }
 
-  function handlePlay(sample) {
+  async function handlePlay(sample) {
+    if (!(await ensureAudioAvailable(sample))) return;
     setStopPreviewPlaybackToken((current) => current + 1);
     const audio = audioRef.current;
     if (!audio) return;
@@ -556,7 +571,7 @@ export default function SamplesPage() {
               </Text>
             </Paper>
           ) : (
-            <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
+            <DndContext sensors={serverAvailable ? sensors : []} collisionDetection={pointerWithin} onDragEnd={serverAvailable ? handleDragEnd : undefined}>
               <Stack gap="lg">
                 {groups.map((group) => (
                   <DroppableGroup
@@ -569,7 +584,8 @@ export default function SamplesPage() {
                     <SampleList
                       samples={group.samples}
                       onPlay={handlePlay}
-                      onOpen={(item) => setSelectedSampleId(item.id)}
+                      audioAvailable={audioAvailable}
+                      onOpen={serverAvailable ? (item) => setSelectedSampleId(item.id) : undefined}
                       playingSampleId={playingSample?.id ?? null}
                       isPlaying={isPlaying}
                       showStatusEmoji={showStatusEmoji}
@@ -578,7 +594,7 @@ export default function SamplesPage() {
                         <DraggableSample
                           key={sample.id}
                           sample={sample}
-                          disabled={movingSampleId === sample.id}
+                          disabled={!serverAvailable || movingSampleId === sample.id}
                         >
                           {card}
                         </DraggableSample>
@@ -602,7 +618,7 @@ export default function SamplesPage() {
 
       <SampleEditorDrawer
         sample={selectedSample}
-        opened={selectedSample !== null}
+        opened={serverAvailable && selectedSample !== null}
         saving={savingSample}
           onPreviewPlaybackStart={handlePreviewPlaybackStart}
           stopPreviewPlaybackToken={stopPreviewPlaybackToken}
@@ -632,7 +648,7 @@ export default function SamplesPage() {
 
       <SongEditorDrawer
         song={selectedSong}
-        opened={selectedSong !== null}
+        opened={serverAvailable && selectedSong !== null}
         categories={tagCategories.filter((category) => category.applies_to_songs)}
         saving={savingSong}
         onClose={() => setSelectedSongId(null)}
@@ -646,6 +662,7 @@ export default function SamplesPage() {
         position="right"
         size="sm"
         title="Controls"
+        scrollAreaComponent={ScrollArea.Autosize}
       >
         <Stack gap="xl">
           <Stack gap="sm">
@@ -678,32 +695,31 @@ export default function SamplesPage() {
               }
             />
           </Stack>
-          <Stack gap="sm">
-            <Title order={3} size="h5">Ingest</Title>
-
-            <Button
-              onClick={startIngest}
-              disabled={ingestRunning}
-              leftSection={ingestRunning ? <Loader size="xs" /> : undefined}
-            >
-              {ingestRunning ? "Ingesting…" : "Ingest"}
-            </Button>
-          </Stack>
-
-          <Stack gap="sm">
+          <Stack gap="sm" hidden={!serverAvailable}>
             <Title order={3} size="h5">Administration</Title>
-            <Button
-              variant="light"
-              onClick={() => {
-                setControlsOpened(false);
-                navigate("/tags");
-              }}
-            >
-              Manage tags
-            </Button>
+            <Group gap="xs" grow>
+              <Button
+                onClick={startIngest}
+                disabled={ingestRunning}
+                leftSection={ingestRunning ? <Loader size="xs" /> : undefined}
+              >
+                {ingestRunning ? "Ingesting…" : "Ingest"}
+              </Button>
+              <Button
+                variant="light"
+                onClick={() => {
+                  setControlsOpened(false);
+                  navigate("/tags");
+                }}
+              >
+                Manage Tags
+              </Button>
+            </Group>
           </Stack>
+          <OfflineStoragePanel />
 
         </Stack>
+
       </Drawer>
     </>
   );

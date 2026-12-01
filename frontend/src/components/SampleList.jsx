@@ -5,6 +5,7 @@ export default function SampleList({
   samples = [],
   onPlay,
   onOpen,
+  audioAvailable = () => true,
   playingSampleId = null,
   isPlaying = false,
   showStatusEmoji = true,
@@ -16,11 +17,7 @@ export default function SampleList({
   emptyMessage = "No samples to show.",
 }) {
   if (samples.length === 0) {
-    return (
-      <Text size="sm" c="dimmed">
-        {emptyMessage}
-      </Text>
-    );
+    return <Text size="sm" c="dimmed">{emptyMessage}</Text>;
   }
 
   return (
@@ -32,27 +29,20 @@ export default function SampleList({
             sample={sample}
             onPlay={onPlay}
             onOpen={onOpen}
+            audioAvailable={audioAvailable(sample)}
             isPlaying={playingSampleId === sample.id && isPlaying}
             showStatusEmoji={showStatusEmoji}
             showStatusBackground={showStatusBackground}
             recommendation={
               showRecommendationInfo
-                ? {
-                    score: sample.score,
-                    reasons: sample.score_reasons ?? [],
-                  }
+                ? { score: sample.score, reasons: sample.score_reasons ?? [] }
                 : null
             }
             onAddToSong={onAddToSong}
             addingToSong={addingSampleIds?.has(sample.id) ?? false}
           />
         );
-
-        if (renderSample) {
-          return renderSample(sample, card);
-        }
-
-        return card;
+        return renderSample ? renderSample(sample, card) : card;
       })}
     </Stack>
   );

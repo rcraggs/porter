@@ -77,3 +77,8 @@ export function withQuery(path, values = {}) {
   const suffix = query.toString();
   return suffix ? `${path}?${suffix}` : path;
 }
+
+export async function checkServerHealth({ signal } = {}) {
+  const response = await request("/health", { signal });
+  return response?.status === "ok";
+}

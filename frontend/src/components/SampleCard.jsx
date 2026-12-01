@@ -47,6 +47,7 @@ export default function SampleCard({
   recommendation = null,
   onAddToSong = null,
   addingToSong = false,
+  audioAvailable = true,
 }) {
   const displayTitle = sample.title?.trim() || sample.filename;
 
@@ -77,7 +78,7 @@ export default function SampleCard({
 
   function handlePlay(event) {
     event.stopPropagation();
-    onPlay(sample);
+    if (audioAvailable) onPlay(sample);
   }
 
   function handleKeyDown(event) {
@@ -139,8 +140,17 @@ export default function SampleCard({
             color="blue"
             onClick={handlePlay}
             onPointerDown={(event) => event.stopPropagation()}
-            aria-label={`${isPlaying ? "Pause" : "Play"} ${displayTitle}`}
-            title={isPlaying ? "Pause sample" : "Play sample"}
+            disabled={!audioAvailable}
+            aria-label={
+              audioAvailable
+                ? `${isPlaying ? "Pause" : "Play"} ${displayTitle}`
+                : `${displayTitle} is unavailable offline`
+            }
+            title={
+              audioAvailable
+                ? isPlaying ? "Pause sample" : "Play sample"
+                : "Audio unavailable offline"
+            }
           >
             {isPlaying ? (
               <IconPlayerPause size={18} stroke={2} aria-hidden="true" />

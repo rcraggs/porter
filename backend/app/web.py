@@ -30,6 +30,11 @@ from app.tag_admin import router as tag_admin_router
 app = FastAPI(title="Music Samples")
 app.include_router(tag_admin_router)
 
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
 _ingest_lock = Lock()
 _ingest_state = {
     "status": "idle",
