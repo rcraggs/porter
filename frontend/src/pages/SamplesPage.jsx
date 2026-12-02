@@ -46,6 +46,8 @@ import { libraryRepository } from "../data/libraryRepository";
 import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
 import "../components/SampleCard.css";
+import TagSummary from "../components/TagSummary";
+
 
 export const STATUS_ORDER = {
   Current: 0,
@@ -742,6 +744,10 @@ function DroppableGroup({
               >
                 {group.song.title}
               </Title>
+              <TagSummary
+                tags={group.song.tags}
+                excludeCategories={["Song Status"]}
+              />
             </Group>
           ) : <Title order={2} size="h4">{group.key === "inbox" ? "Inbox" : "Unassigned"}</Title>}
           <Badge
@@ -752,7 +758,7 @@ function DroppableGroup({
             >
               {group.samples.length}
             </Badge>
-        </Group>
+        </Group>        
         <Stack gap="xs">{children}</Stack>
       </Stack>
     </Paper>

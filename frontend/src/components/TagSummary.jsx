@@ -1,11 +1,20 @@
 import { Badge, Group } from "@mantine/core";
 
-export default function TagSummary({ tags = [] }) {
-  if (!tags.length) return null;
+export default function TagSummary({
+  tags = [],
+  excludeCategories = [],
+}) {
+  const excluded = new Set(excludeCategories);
+
+  const visibleTags = tags.filter(
+    (tag) => !excluded.has(tag.category),
+  );
+
+  if (!visibleTags.length) return null;
 
   return (
     <Group gap={5} mt={4}>
-      {tags.map((tag) => (
+      {visibleTags.map((tag) => (
         <Badge
           key={tag.id}
           color={tag.color ?? "gray"}
