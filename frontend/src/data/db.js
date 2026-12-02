@@ -10,6 +10,33 @@ offlineDb.version(1).stores({
 });
 
 const LAST_SYNC_KEY = "lastSuccessfulSync";
+
+function validateRecord(storeName, record, index = null) {
+  if (record?.id != null) return;
+
+  console.error("IndexedDB record missing id", {
+    store: storeName,
+    index,
+    record,
+  });
+
+  const location = index == null ? "" : ` at index ${index}`;
+
+  throw new Error(
+    `Cannot cache ${storeName}${location}: record is missing id`,
+  );
+}
+
+function validateRecords(storeName, records) {
+  console.log(
+    `IndexedDB: validating ${records.length} ${storeName} records`,
+  );
+
+  records.forEach((record, index) => {
+    validateRecord(storeName, record, index);
+  });
+}
+
 export async function getMetadata(key) {
   return (await offlineDb.metadata.get(key))?.value ?? null;
 }
@@ -19,9 +46,17 @@ export async function setMetadata(key, value) {
   return value;
 }
 
+export async function replaceLibrarySnapshot({
+  samples,
+  songs,
+  tagCategories,
+}) {
+  validateRecords("samples", samples);
+  validateRecords("songs", songs);
+  validateRecords("tagCategories", tagCategories);
 
-export async function replaceLibrarySnapshot({ samples, songs, tagCategories }) {
   const syncedAt = new Date().toISOString();
+
   await offlineDb.transaction(
     "rw",
     offlineDb.samples,
@@ -34,17 +69,35 @@ export async function replaceLibrarySnapshot({ samples, songs, tagCategories }) 
         offlineDb.songs.clear(),
         offlineDb.tagCategories.clear(),
       ]);
-      if (samples.length) await offlineDb.samples.bulkPut(samples);
-      if (songs.length) await offlineDb.songs.bulkPut(songs);
-      if (tagCategories.length) await offlineDb.tagCategories.bulkPut(tagCategories);
-      await offlineDb.metadata.put({ key: LAST_SYNC_KEY, value: syncedAt });
+
+      if (samples.length) {
+        await offlineDb.samples.bulkPut(samples);
+      }
+
+      if (songs.length) {
+        await offlineDb.songs.bulkPut(songs);
+      }
+
+      if (tagCategories.length) {
+        await offlineDb.tagCategories.bulkPut(tagCategories);
+      }
+
+      await offlineDb.metadata.put({
+        key: LAST_SYNC_KEY,
+        value: syncedAt,
+      });
     },
   );
+
   return syncedAt;
 }
 
 export async function replaceSamplesAndSongs({ samples, songs }) {
+  validateRecords("samples", samples);
+  validateRecords("songs", songs);
+
   const syncedAt = new Date().toISOString();
+
   await offlineDb.transaction(
     "rw",
     offlineDb.samples,
@@ -55,16 +108,38 @@ export async function replaceSamplesAndSongs({ samples, songs }) {
         offlineDb.samples.clear(),
         offlineDb.songs.clear(),
       ]);
-      if (samples.length) await offlineDb.samples.bulkPut(samples);
-      if (songs.length) await offlineDb.songs.bulkPut(songs);
-      await offlineDb.metadata.put({ key: LAST_SYNC_KEY, value: syncedAt });
+
+      if (samples.length) {
+        await offlineDb.samples.bulkPut(samples);
+      }
+
+      if (songs.length) {
+        await offlineDb.songs.bulkPut(songs);
+      }
+
+      await offlineDb.metadata.put({
+        key: LAST_SYNC_KEY,
+        value: syncedAt,
+      });
     },
   );
+
   return syncedAt;
 }
 
-export async function mergeSongSnapshot({ song, samples, songs, tagCategories }) {
+export async function mergeSongSnapshot({
+  song,
+  samples,
+  songs,
+  tagCategories,
+}) {
+  validateRecord("songs", song);
+  validateRecords("samples", samples);
+  validateRecords("songs", songs);
+  validateRecords("tagCategories", tagCategories);
+
   const syncedAt = new Date().toISOString();
+
   await offlineDb.transaction(
     "rw",
     offlineDb.samples,
@@ -72,13 +147,27 @@ export async function mergeSongSnapshot({ song, samples, songs, tagCategories })
     offlineDb.tagCategories,
     offlineDb.metadata,
     async () => {
-      if (songs.length) await offlineDb.songs.bulkPut(songs);
+      if (songs.length) {
+        await offlineDb.songs.bulkPut(songs);
+      }
+
       await offlineDb.songs.put(song);
-      if (samples.length) await offlineDb.samples.bulkPut(samples);
-      if (tagCategories.length) await offlineDb.tagCategories.bulkPut(tagCategories);
-      await offlineDb.metadata.put({ key: LAST_SYNC_KEY, value: syncedAt });
+
+      if (samples.length) {
+        await offlineDb.samples.bulkPut(samples);
+      }
+
+      if (tagCategories.length) {
+        await offlineDb.tagCategories.bulkPut(tagCategories);
+      }
+
+      await offlineDb.metadata.put({
+        key: LAST_SYNC_KEY,
+        value: syncedAt,
+      });
     },
   );
+
   return syncedAt;
 }
 
@@ -89,6 +178,7 @@ export async function readLibrarySnapshot() {
     offlineDb.tagCategories.toArray(),
     offlineDb.metadata.get(LAST_SYNC_KEY),
   ]);
+
   return {
     samples,
     songs,
@@ -99,16 +189,19 @@ export async function readLibrarySnapshot() {
 
 export async function readSongSnapshot(songId) {
   const numericSongId = Number(songId);
-  const [song, samples, songs, tagCategories, metadata] = await Promise.all([
-    offlineDb.songs.get(numericSongId),
-    offlineDb.samples.toArray(),
-    offlineDb.songs.toArray(),
-    offlineDb.tagCategories.toArray(),
-    offlineDb.metadata.get(LAST_SYNC_KEY),
-  ]);
+
+  const [song, samples, songs, tagCategories, metadata] =
+    await Promise.all([
+      offlineDb.songs.get(numericSongId),
+      offlineDb.samples.toArray(),
+      offlineDb.songs.toArray(),
+      offlineDb.tagCategories.toArray(),
+      offlineDb.metadata.get(LAST_SYNC_KEY),
+    ]);
 
   const songSamples = samples.filter(
-    (sample) => Number(sample.song?.id ?? sample.song_id) === numericSongId,
+    (sample) =>
+      Number(sample.song?.id ?? sample.song_id) === numericSongId,
   );
 
   return {
@@ -126,6 +219,7 @@ export async function hasCachedLibrary() {
     offlineDb.songs.count(),
     offlineDb.tagCategories.count(),
   ]);
+
   return sampleCount > 0 || songCount > 0 || categoryCount > 0;
 }
 

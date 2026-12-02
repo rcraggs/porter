@@ -571,7 +571,11 @@ export default function SamplesPage() {
               </Text>
             </Paper>
           ) : (
-            <DndContext sensors={serverAvailable ? sensors : []} collisionDetection={pointerWithin} onDragEnd={serverAvailable ? handleDragEnd : undefined}>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={pointerWithin}
+              onDragEnd={serverAvailable ? handleDragEnd : undefined}
+            >
               <Stack gap="lg">
                 {groups.map((group) => (
                   <DroppableGroup
