@@ -1,6 +1,6 @@
 # Music Samples: Installation Guide
 
-This guide installs the backend, builds the frontend as a production PWA, and runs both locally.
+This guide installs the Music Samples backend, creates a production environment, builds the frontend as a production PWA, and runs the application locally.
 
 ## 1. Clone the repository
 
@@ -11,7 +11,7 @@ git clone git@github.com:rc340/music-samples.git
 cd music-samples
 ```
 
-All commands below assume you are now in the project root unless stated otherwise.
+All commands below assume you are in the project root unless stated otherwise.
 
 ## 2. Check prerequisites
 
@@ -24,7 +24,9 @@ npm --version
 git --version
 ```
 
-## 3. Create the Python environment
+The backend requires Python 3.14. You also need Node.js and npm for the frontend.
+
+## 3. Create the Python virtual environment
 
 From the project root:
 
@@ -33,7 +35,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-When starting a new terminal session later, reactivate it from the project root with:
+When starting a new terminal session later, reactivate the environment from the project root with:
 
 ```bash
 source .venv/bin/activate
@@ -41,59 +43,15 @@ source .venv/bin/activate
 
 ## 4. Install the backend
 
-Check which Python dependency file is present:
+From the project root, with the virtual environment activated:
 
 ```bash
-ls -la backend
+pip install -e 'backend[dev]'
 ```
 
-If the project contains `backend/requirements.txt`:
+This installs the backend and its development and test dependencies.
 
-```bash
-pip install -r backend/requirements.txt
-```
-
-If it contains `backend/pyproject.toml` instead:
-
-```bash
-pip install -e backend
-```
-
-## 5. Configure the production environment
-
-Configure the production environment so that it points to the external:
-
-- SQLite database
-- inbox
-- audio library
-
-These should live outside the Git repository.
-
-## 6. Apply database migrations
-
-From the project root:
-
-```bash
-(
-  cd backend
-  MUSIC_SAMPLES_ENV=prod alembic upgrade head
-)
-```
-
-## 7. Test the backend
-
-From the project root:
-
-```bash
-(
-  cd backend
-  pytest
-)
-```
-
-Do not continue if the backend tests fail.
-
-## 8. Install the frontend
+## 5. Install the frontend
 
 From the project root:
 
@@ -101,83 +59,293 @@ From the project root:
 npm --prefix frontend ci
 ```
 
-Using `npm ci` ensures the versions recorded in `package-lock.json` are installed.
+`npm ci` installs the dependency versions recorded in `frontend/package-lock.json`.
 
-## 9. Test the frontend
+## 6. Create the production environment
 
-From the project root:
+The production database, inbox and audio library should live outside the Git repository.
+
+From the project root, run the environment-creation script and specify the external data directory. For example:
+
+```bash
+cd backend
+./scripts/create-environment.sh prod /Users/rc340/git/2026/linkus/data
+cd ..
+```
+
+This creates the production configuration and required external directories.
+
+The generated configuration is:
+
+```text
+backend/config.prod.toml
+```
+
+Before continuing, check that the generated configuration points to the intended:
+
+- SQLite database
+- inbox directory
+- audio library directory
+- AI endpoint and model
+
+## 7. Apply database migrations
+
+Run from the `backend` directory:
+
+```bash
+alembic -x config=config.prod.toml upgrade head
+```
+
+To check the current revision:
+
+```bash
+alembic -x config=config.prod.toml current
+```
+
+## 8. Create a test environment
+
+The test suite requires an explicit application configuration.
+
+Run from the `backend` directory:
+
+```bash
+./scripts/create-environment.sh test /tmp/music-samples-test
+```
+
+This generates:
+
+```text
+backend/config.test.toml
+```
+
+and a separate test database and storage environment.
+
+Do not point automated tests at the production database.
+
+## 9. Test the backend
+
+Run from the `backend` directory:
+
+```bash
+MUSIC_SAMPLES_CONFIG="$(pwd)/config.test.toml" \
+pytest --cov=app --cov-report=term-missing
+```
+
+Do not continue if the backend tests fail.
+
+## 10. Test the frontend
+
+Run from the project root:
 
 ```bash
 npm --prefix frontend test -- --run
 ```
 
-## 10. Build the PWA
+All frontend tests should pass before building the production application.
 
-From the project root:
+## 11. Build the PWA
+
+Run from the project root:
 
 ```bash
 npm --prefix frontend run build
 ```
 
-The compiled PWA will be created in:
+The compiled application is created in:
 
 ```text
 frontend/dist/
 ```
 
-Use this production build for testing the service worker, offline operation and audio caching.
+Use this build when testing PWA installation, service-worker behaviour, offline operation and audio caching.
 
-## 11. Run the backend
+## 12. Start the backend
 
-From the project root:
+Open a terminal at the project root and activate the virtual environment:
 
 ```bash
 source .venv/bin/activate
+```
+
+Then run:
+
+```bash
 cd backend
-MUSIC_SAMPLES_ENV=prod uvicorn app.web:app --host 127.0.0.1 --port 8001
+python -m app.server \
+  --config config.prod.toml \
+  --host 127.0.0.1 \
+  --port 8001
 ```
 
 Leave this terminal running.
 
-## 12. Run the compiled frontend
+The explicit `--config` argument is required. Do not use the old `MUSIC_SAMPLES_ENV=prod` startup method.
 
-Open a second terminal and go to the `frontend` directory inside the project:
+The backend API is served under `/api`, for example:
+
+```text
+/api/health
+/api/samples
+/api/songs
+/api/tag-categories
+```
+
+## 13. Check the backend
+
+From another terminal, test the backend directly:
+
+```bash
+curl -s http://127.0.0.1:8001/api/health | python3 -m json.tool
+```
+
+The health response should identify the intended production configuration and database. Check the database path carefully before proceeding.
+
+## 14. Run the compiled frontend for initial testing
+
+Vite Preview may be used to inspect the compiled frontend:
 
 ```bash
 cd frontend
 npm run preview -- --host 0.0.0.0
 ```
 
-Vite will display both a local and network address. The network address will normally look similar to:
+Vite normally displays a local address similar to:
+
+```text
+http://localhost:4173/
+```
+
+and a network address similar to:
 
 ```text
 http://192.168.1.50:4173/
 ```
 
-## 13. Test from another device
+Vite Preview is not the intended permanent production server. The final server must proxy `/api` requests correctly. Do not assume the development Vite proxy automatically provides the same behaviour for the production build.
 
-Make sure the phone and server are connected to the same network.
+## 15. Test from another device
 
-If necessary, find the Mac's network address:
+Make sure the device and the Mac are on the same network, or use the configured private-network connection such as Tailscale.
+
+To find the Mac's Wi-Fi address:
 
 ```bash
 ipconfig getifaddr en0
 ```
 
-Then open the Vite network address on the phone, for example:
+Then open the application's network address from the other device.
+
+When testing the PWA, verify:
+
+- the application loads;
+- sample audio plays;
+- Offline Storage Sync completes;
+- the application can subsequently display cached library data offline;
+- cached audio plays for eligible samples.
+
+## 16. Configure the production web server
+
+For permanent operation, do not use Vite Preview.
+
+Configure the production web server to perform two distinct jobs.
+
+### Serve the frontend
+
+Serve the static files from:
 
 ```text
-http://192.168.1.50:4173/
+frontend/dist/
 ```
 
-## 14. Final production setup
-
-Vite Preview is suitable for initial testing, but should not be the permanent server.
-
-The final configuration should serve the compiled `frontend/dist` PWA and proxy API requests to:
+React Router uses client-side routes such as:
 
 ```text
-FastAPI → 127.0.0.1:8001
-```x§
+/
+/songs/12
+/tags
+```
 
-The public-facing server should use HTTPS so that the PWA has a secure origin for reliable service-worker installation and offline operation.
+Requests for frontend routes that do not correspond to physical files must fall back to:
+
+```text
+frontend/dist/index.html
+```
+
+This is required so that refreshing `/songs/12`, or opening that URL directly, loads the React application rather than returning an error.
+
+### Proxy the API
+
+Proxy only:
+
+```text
+/api/*
+```
+
+to:
+
+```text
+http://127.0.0.1:8001
+```
+
+The resulting division is deliberate:
+
+```text
+/songs/12       -> React application
+/api/songs/12   -> FastAPI JSON API
+```
+
+Do not proxy `/songs`, `/samples` or other frontend paths directly to FastAPI.
+
+## 17. HTTPS and PWA operation
+
+The public-facing application should use HTTPS.
+
+A secure origin is required for reliable production service-worker and PWA behaviour, with `localhost` being the normal development exception.
+
+The final arrangement should be:
+
+```text
+Browser
+   |
+   | HTTPS
+   v
+Production web server
+   |-- /, /songs/*, /tags, static assets
+   |      -> frontend/dist
+   |
+   `-- /api/*
+          -> FastAPI on 127.0.0.1:8001
+```
+
+## 18. Update an existing installation
+
+After pulling a new version, run from the project root:
+
+```bash
+git pull
+source .venv/bin/activate
+pip install -e 'backend[dev]'
+npm --prefix frontend ci
+```
+
+Apply migrations from the `backend` directory:
+
+```bash
+cd backend
+alembic -x config=config.prod.toml upgrade head
+cd ..
+```
+
+Run the tests and rebuild the frontend:
+
+```bash
+cd backend
+MUSIC_SAMPLES_CONFIG="$(pwd)/config.test.toml" \
+pytest
+cd ..
+
+npm --prefix frontend test -- --run
+npm --prefix frontend run build
+```
+
+Restart the backend and production web server after the tests and build complete successfully.
