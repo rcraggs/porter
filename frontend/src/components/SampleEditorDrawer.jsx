@@ -155,6 +155,7 @@ export default function SampleEditorDrawer({
         >
           <Stack gap="sm">
             <SamplePreviewEditor
+              key={sample.id}
               sample={sample}
               saving={saving}
               onUpdate={onUpdate}

@@ -24,12 +24,12 @@ function effectiveRange(sample, duration) {
   const start = clamp(
     sample.preview_start_seconds ?? sample.music_start_seconds ?? 0,
     0,
-    maximumStart
+    maximumStart,
   );
   const end = clamp(
     sample.preview_end_seconds ?? duration,
     start + MIN_PREVIEW_SECONDS,
-    duration
+    duration,
   );
   return [roundTime(start), roundTime(end)];
 }
@@ -74,7 +74,20 @@ export default function SamplePreviewEditor({
   useEffect(() => {
     if (!containerRef.current || duration <= 0) return undefined;
 
-    mountedSampleIdRef.current = sample.id;
+    let disposed = false;
+    const mountedSampleId = sample.id;
+    mountedSampleIdRef.current = mountedSampleId;
+    setReady(false);
+    setPlaying(false);
+    setSaveError(null);
+
+    console.log("Creating sample preview", {
+      id: sample.id,
+      filename: sample.filename,
+      audioUrl: sample.audio_url,
+      duration: sample.duration_seconds,
+    });
+
     const regions = RegionsPlugin.create();
     const wavesurfer = WaveSurfer.create({
       container: containerRef.current,
@@ -94,7 +107,12 @@ export default function SamplePreviewEditor({
     wavesurferRef.current = wavesurfer;
 
     wavesurfer.on("ready", () => {
-      const nextRange = effectiveRange(sample, wavesurfer.getDuration());
+      if (disposed || mountedSampleIdRef.current !== mountedSampleId) return;
+
+      const nextRange = effectiveRange(
+        sampleRef.current,
+        duration,
+      );
       regions.clearRegions();
       regionRef.current = regions.addRegion({
         start: nextRange[0],
@@ -103,56 +121,92 @@ export default function SamplePreviewEditor({
         drag: true,
         resize: true,
         minLength: MIN_PREVIEW_SECONDS,
+        maxLength: duration,
       });
       setRange(nextRange);
       setReady(true);
     });
 
     wavesurfer.on("play", () => {
+      if (disposed) return;
       setPlaying(true);
       onPlaybackStartRef.current?.();
     });
-    wavesurfer.on("pause", () => setPlaying(false));
-    wavesurfer.on("finish", () => setPlaying(false));
+    wavesurfer.on("pause", () => {
+      if (!disposed) setPlaying(false);
+    });
+    wavesurfer.on("finish", () => {
+      if (!disposed) setPlaying(false);
+    });
 
     regions.on("region-update", (region) => {
-      if (applyingExternalRangeRef.current) return;
+      if (disposed || applyingExternalRangeRef.current) return;
       setRange([roundTime(region.start), roundTime(region.end)]);
     });
 
     regions.on("region-updated", async (region) => {
-      if (applyingExternalRangeRef.current) return;
-      const nextRange = [roundTime(region.start), roundTime(region.end)];
+      if (
+        disposed ||
+        applyingExternalRangeRef.current ||
+        mountedSampleIdRef.current !== mountedSampleId
+      ) {
+        return;
+      }
+
+      const nextRange = [
+        roundTime(clamp(
+          region.start,
+          0,
+          Math.max(0, duration - MIN_PREVIEW_SECONDS),
+        )),
+        roundTime(clamp(
+          region.end,
+          MIN_PREVIEW_SECONDS,
+          duration,
+        )),
+      ];
       setRange(nextRange);
       setSaveError(null);
+
       try {
-        await onUpdateRef.current(sample.id, {
+        await onUpdateRef.current(mountedSampleId, {
           preview_start_seconds: nextRange[0],
           preview_end_seconds: nextRange[1],
         });
       } catch {
+        if (disposed) return;
         setSaveError("Preview range could not be saved.");
-        const restoredRange = effectiveRange(sampleRef.current, duration);
+        const restoredRange = effectiveRange(
+          sampleRef.current,
+          duration,
+        );
         setRange(restoredRange);
         applyingExternalRangeRef.current = true;
-        region.setOptions({ start: restoredRange[0], end: restoredRange[1] });
+        region.setOptions({
+          start: restoredRange[0],
+          end: restoredRange[1],
+        });
         applyingExternalRangeRef.current = false;
       }
     });
 
     regions.on("region-clicked", (region, event) => {
+      if (disposed) return;
       event.stopPropagation();
       region.play();
     });
 
     return () => {
+      disposed = true;
       wavesurfer.pause();
       wavesurfer.destroy();
-      wavesurferRef.current = null;
+      if (wavesurferRef.current === wavesurfer) {
+        wavesurferRef.current = null;
+      }
       regionRef.current = null;
-      mountedSampleIdRef.current = null;
-      setReady(false);
-      setPlaying(false);
+      if (mountedSampleIdRef.current === mountedSampleId) {
+        mountedSampleIdRef.current = null;
+      }
     };
   }, [sample.id, sample.audio_url, duration]);
 
@@ -160,23 +214,28 @@ export default function SamplePreviewEditor({
     if (!ready || mountedSampleIdRef.current !== sample.id || !regionRef.current) {
       return;
     }
+
     const nextRange = effectiveRange(sample, duration);
     const sameRange =
       Math.abs(nextRange[0] - range[0]) < 0.001 &&
       Math.abs(nextRange[1] - range[1]) < 0.001;
     if (sameRange) return;
+
     applyingExternalRangeRef.current = true;
-    regionRef.current.setOptions({ start: nextRange[0], end: nextRange[1] });
+    regionRef.current.setOptions({
+      start: nextRange[0],
+      end: nextRange[1],
+    });
     applyingExternalRangeRef.current = false;
     setRange(nextRange);
-  }, [
-    ready,
-    sample.id,
-    sample.preview_start_seconds,
-    sample.preview_end_seconds,
-    sample.music_start_seconds,
-    duration,
-  ]);
+    }, [
+      ready,
+      sample.id,
+      sample.preview_start_seconds,
+      sample.preview_end_seconds,
+      sample.music_start_seconds,
+      duration,
+    ]);
 
   function playFromStart() {
     const wavesurfer = wavesurferRef.current;
@@ -204,13 +263,18 @@ export default function SamplePreviewEditor({
         preview_start_seconds: null,
         preview_end_seconds: null,
       },
-      duration
+      duration,
     );
+
     setSaveError(null);
     applyingExternalRangeRef.current = true;
-    regionRef.current?.setOptions({ start: nextRange[0], end: nextRange[1] });
+    regionRef.current?.setOptions({
+      start: nextRange[0],
+      end: nextRange[1],
+    });
     applyingExternalRangeRef.current = false;
     setRange(nextRange);
+
     try {
       await onUpdateRef.current(sample.id, {
         preview_start_seconds: null,
@@ -241,7 +305,11 @@ export default function SamplePreviewEditor({
             aria-label={playing ? "Pause" : "Play preview"}
             title={playing ? "Pause" : "Play selected preview"}
           >
-            {playing ? <IconPlayerPause size={18} /> : <IconPlayerPlay size={18} />}
+            {playing ? (
+              <IconPlayerPause size={18} />
+            ) : (
+              <IconPlayerPlay size={18} />
+            )}
           </ActionIcon>
           <ActionIcon
             variant="subtle"
