@@ -2,9 +2,6 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app.models import Song, SongTag, Tag, TagCategory
@@ -13,15 +10,17 @@ import app.tag_admin as tag_admin
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+def client(monkeypatch, test_database):
+    engine, TestingSession = test_database
+
     Base.metadata.create_all(engine)
-    monkeypatch.setattr(tag_admin, "SessionLocal", TestingSession)
+
+    monkeypatch.setattr(
+        tag_admin,
+        "SessionLocal",
+        TestingSession,
+    )
+
     with TestClient(app) as test_client:
         yield test_client, TestingSession
 

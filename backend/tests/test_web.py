@@ -429,6 +429,7 @@ def test_get_tag_categories(
             "name": "Purpose",
             "selection_mode": "multiple",
             "applies_to_samples": True,
+            "color": "blue",
             "applies_to_songs": True,
             "tags": [
                 {
@@ -445,6 +446,7 @@ def test_get_tag_categories(
             "id": tag_data["quality_id"],
             "name": "Quality",
             "selection_mode": "single",
+            "color": "blue",
             "applies_to_samples": True,
             "applies_to_songs": True,
             "tags": [
@@ -1084,18 +1086,21 @@ def test_samples_include_selected_tags(
             "name": "Verse",
             "category_id": tag_data["purpose_id"],
             "category": "Purpose",
+            "color": "blue",
         },
         {
             "id": tag_data["chorus_id"],
             "name": "Chorus",
             "category_id": tag_data["purpose_id"],
             "category": "Purpose",
+            "color": "blue",
         },
         {
             "id": tag_data["great_id"],
             "name": "Great",
             "category_id": tag_data["quality_id"],
             "category": "Quality",
+            "color": "blue",
         },
     ]
 

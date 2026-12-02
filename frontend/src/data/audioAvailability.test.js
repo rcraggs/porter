@@ -8,10 +8,7 @@ import {
 class MemoryCache {
   constructor() { this.items = new Map(); }
   key(request) {
-    if (request instanceof Request) {
-      return request.url;
-    }
-
+    if (request instanceof Request) return request.url;
     return new URL(request, window.location.origin).href;
   }
   async match(request) { return this.items.get(this.key(request)); }
@@ -23,15 +20,18 @@ let cache;
 
 beforeEach(() => {
   cache = new MemoryCache();
-  vi.stubGlobal("caches", { open: vi.fn().mockResolvedValue(cache) });
+  vi.stubGlobal("caches", {
+    open: vi.fn().mockResolvedValue(cache),
+    delete: vi.fn().mockResolvedValue(true),
+  });
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("offline audio availability", () => {
-  it("returns the sample IDs stored in the managed audio cache", async () => {
-    await cache.put("/samples/12/audio", new Response("audio"));
-    await cache.put("/samples/34/audio", new Response("audio"));
+  it("returns sample IDs from versioned managed audio cache keys", async () => {
+    await cache.put("/samples/12/audio?v=hash-12", new Response("audio"));
+    await cache.put("/samples/34/audio?v=hash-34", new Response("audio"));
     await cache.put("/unrelated", new Response("other"));
 
     const ids = await readCachedAudioSampleIds();
@@ -40,10 +40,18 @@ describe("offline audio availability", () => {
     expect([...ids].sort((a, b) => a - b)).toEqual([12, 34]);
   });
 
-  it("checks one sample against Cache Storage", async () => {
-    const sample = { id: 12, audio_url: "/samples/12/audio" };
-    await expect(isSampleAudioCached(sample)).resolves.toBe(false);
-    await cache.put(sample.audio_url, new Response("audio"));
-    await expect(isSampleAudioCached(sample)).resolves.toBe(true);
+  it("requires the exact audio version for a cache hit", async () => {
+    const versionA = { id: 12, audio_version: "hash-a" };
+    const versionB = { id: 12, audio_version: "hash-b" };
+
+    await expect(isSampleAudioCached(versionA)).resolves.toBe(false);
+
+    await cache.put(
+      "/samples/12/audio?v=hash-a",
+      new Response("audio-a"),
+    );
+
+    await expect(isSampleAudioCached(versionA)).resolves.toBe(true);
+    await expect(isSampleAudioCached(versionB)).resolves.toBe(false);
   });
 });

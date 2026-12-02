@@ -35,6 +35,7 @@ import SampleFilterDrawer from "../components/SampleFilterDrawer";
 import SampleEditorDrawer from "../components/SampleEditorDrawer";
 import { useSampleFilters } from "../context/SampleFilterContext";
 import { useAudioSync } from "../context/AudioSyncContext";
+import { useSamplePlayer } from "../audio/useSamplePlayer";
 import { useServerStatus } from "../context/ServerStatusContext";
 import StatusIndicator, { getStatusBackground } from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
@@ -75,9 +76,14 @@ export default function SamplesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [movingSampleId, setMovingSampleId] = useState(null);
-  const [playingSample, setPlayingSample] = useState(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [stopPreviewPlaybackToken, setStopPreviewPlaybackToken] = useState(0);
+  const player = useSamplePlayer({
+    ensureAudioAvailable,
+    onError: setError,
+    beforePlay: () => {
+      setStopPreviewPlaybackToken((current) => current + 1);
+    },
+  });
   const [selectedSampleId, setSelectedSampleId] = useState(null);
   const [selectedSongId, setSelectedSongId] = useState(null);
   const [savingSample, setSavingSample] = useState(false);
@@ -88,8 +94,6 @@ export default function SamplesPage() {
   const [ingestRunning, setIngestRunning] = useState(false);
   const [ingestMessage, setIngestMessage] = useState(null);
   const ingestFinishedRef = useRef(false);
-  const audioRef = useRef(null);
-  const previewEndRef = useRef(null);
 
   const selectedSample = samples.find((sample) => sample.id === selectedSampleId) ?? null;
   const selectedSong = samples.find((sample) => sample.song?.id === selectedSongId)?.song ?? null;
@@ -330,10 +334,8 @@ export default function SamplesPage() {
         current.filter((item) => item.id !== sample.id),
       );
       setSelectedSampleId(null);
-      if (playingSample?.id === sample.id) {
-        audioRef.current?.pause();
-        setPlayingSample(null);
-        setIsPlaying(false);
+      if (player.playingSampleId === sample.id) {
+        player.stop();
       }
       return result;
     } catch (err) {
@@ -470,41 +472,12 @@ export default function SamplesPage() {
     }
   }
 
-  function stopPagePlayback() {
-    const audio = audioRef.current;
-    if (audio && !audio.paused) {
-      audio.pause();
-    }
-    setIsPlaying(false);
-    setPlayingSample(null);
-  }
-
   function handlePreviewPlaybackStart() {
-    stopPagePlayback();
+    player.stop();
   }
 
   async function handlePlay(sample) {
-    if (!(await ensureAudioAvailable(sample))) return;
-    setStopPreviewPlaybackToken((current) => current + 1);
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (playingSample?.id === sample.id) {
-      if (audio.paused) audio.play().catch((err) => setError(`Audio playback failed: ${err.message}`));
-      else audio.pause();
-      return;
-    }
-    setPlayingSample(sample);
-    setIsPlaying(false);
-    audio.src = samplesRepository.audioUrl(sample);
-    audio.load();
-    const previewStart = sample.preview_start_seconds
-      ?? sample.music_start_seconds
-      ?? 0;
-    previewEndRef.current = sample.preview_end_seconds
-      ?? sample.duration_seconds
-      ?? null;
-    audio.currentTime = previewStart;
-    audio.play().catch((err) => setError(`Audio playback failed: ${err.message}`));
+    await player.playOrToggle(sample);
   }
 
   function scrollToGroup(groupKey) {
@@ -586,8 +559,8 @@ export default function SamplesPage() {
                       onPlay={handlePlay}
                       audioAvailable={audioAvailable}
                       onOpen={serverAvailable ? (item) => setSelectedSampleId(item.id) : undefined}
-                      playingSampleId={playingSample?.id ?? null}
-                      isPlaying={isPlaying}
+                      playingSampleId={player.playingSampleId}
+                      isPlaying={player.isPlaying}
                       showStatusEmoji={showStatusEmoji}
                       showStatusBackground={showStatusBackground}
                       renderSample={(sample, card) => (
@@ -605,14 +578,7 @@ export default function SamplesPage() {
               </Stack>
             </DndContext>
           )}
-          <audio ref={audioRef} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onTimeUpdate={(event) => {
-              const end = previewEndRef.current;
-              if (end != null && event.currentTarget.currentTime >= end) {
-                event.currentTarget.pause();
-                setIsPlaying(false);
-                setPlayingSample(null);
-              }
-            }} onEnded={() => { setIsPlaying(false); setPlayingSample(null); }} />
+          <audio ref={player.audioRef} {...player.audioProps} />
         </Stack>
       </Container>
 

@@ -16,7 +16,7 @@ import {
   Title,
 } from "@mantine/core";
 import { IconArrowLeft, IconPencil, IconSettings } from "@tabler/icons-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
 import SampleEditorDrawer from "../components/SampleEditorDrawer";
@@ -25,6 +25,7 @@ import StatusIndicator from "../components/StatusIndicator";
 import SongEditorDrawer from "../components/SongEditorDrawer";
 import { useSampleFilters } from "../context/SampleFilterContext";
 import { useAudioSync } from "../context/AudioSyncContext";
+import { useSamplePlayer } from "../audio/useSamplePlayer";
 import { useServerStatus } from "../context/ServerStatusContext";
 import { libraryRepository } from "../data/libraryRepository";
 import { samplesRepository } from "../data/samplesRepository";
@@ -60,17 +61,20 @@ export default function SongPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState(null);
-  const [playingSample, setPlayingSample] = useState(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [stopPreviewPlaybackToken, setStopPreviewPlaybackToken] = useState(0);
+  const player = useSamplePlayer({
+    ensureAudioAvailable,
+    onError: setError,
+    beforePlay: () => {
+      setStopPreviewPlaybackToken((current) => current + 1);
+    },
+  });
   const [controlsOpened, setControlsOpened] = useState(false);
   const [songEditorOpened, setSongEditorOpened] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
   const [addingSampleIds, setAddingSampleIds] = useState(() => new Set());
   const [showStatusIcons, setShowStatusIcons] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
-  const audioRef = useRef(null);
-  const previewEndRef = useRef(null);
 
   useEffect(() => {
     if (!serverAvailable) {
@@ -205,10 +209,8 @@ export default function SongPage() {
     try {
       const result = await samplesRepository.delete(sample.id);
       setSelectedSampleId(null);
-      if (playingSample?.id === sample.id) {
-        audioRef.current?.pause();
-        setPlayingSample(null);
-        setIsPlaying(false);
+      if (player.playingSampleId === sample.id) {
+        player.stop();
       }
       await refreshSongSamplesAndCandidates();
       return result;
@@ -327,50 +329,12 @@ export default function SongPage() {
     }
   }
 
-  function stopPagePlayback() {
-    const audio = audioRef.current;
-    if (audio && !audio.paused) {
-      audio.pause();
-    }
-    setIsPlaying(false);
-    setPlayingSample(null);
-  }
-
   function handlePreviewPlaybackStart() {
-    stopPagePlayback();
+    player.stop();
   }
 
   async function handlePlay(sample) {
-    if (!(await ensureAudioAvailable(sample))) return;
-    setStopPreviewPlaybackToken((current) => current + 1);
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    if (playingSample?.id === sample.id) {
-      if (audio.paused) {
-        audio.play().catch((err) =>
-          setError(`Audio playback failed: ${err.message}`)
-        );
-      } else {
-        audio.pause();
-      }
-      return;
-    }
-
-    setPlayingSample(sample);
-    setIsPlaying(false);
-    audio.src = samplesRepository.audioUrl(sample);
-    audio.load();
-    const previewStart = sample.preview_start_seconds
-      ?? sample.music_start_seconds
-      ?? 0;
-    previewEndRef.current = sample.preview_end_seconds
-      ?? sample.duration_seconds
-      ?? null;
-    audio.currentTime = previewStart;
-    audio.play().catch((err) =>
-      setError(`Audio playback failed: ${err.message}`)
-    );
+    await player.playOrToggle(sample);
   }
 
   if (loading) {
@@ -517,8 +481,8 @@ export default function SongPage() {
               onPlay={handlePlay}
               audioAvailable={audioAvailable}
               onOpen={serverAvailable ? (sample) => setSelectedSampleId(sample.id) : undefined}
-              playingSampleId={playingSample?.id ?? null}
-              isPlaying={isPlaying}
+              playingSampleId={player.playingSampleId}
+              isPlaying={player.isPlaying}
               showStatusEmoji={showStatusIcons}
               showStatusBackground={showStatusBackground}
               emptyMessage={
@@ -556,8 +520,8 @@ export default function SongPage() {
                 onPlay={handlePlay}
                 audioAvailable={audioAvailable}
                 onOpen={serverAvailable ? (sample) => setSelectedSampleId(sample.id) : undefined}
-                playingSampleId={playingSample?.id ?? null}
-                isPlaying={isPlaying}
+                playingSampleId={player.playingSampleId}
+                isPlaying={player.isPlaying}
                 showStatusEmoji={showStatusIcons}
                 showStatusBackground={showStatusBackground}
                 showRecommendationInfo
@@ -571,22 +535,7 @@ export default function SongPage() {
               />
             </Stack>
           )}
-          <audio
-            ref={audioRef}
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)} onTimeUpdate={(event) => {
-              const end = previewEndRef.current;
-              if (end != null && event.currentTarget.currentTime >= end) {
-                event.currentTarget.pause();
-                setIsPlaying(false);
-                setPlayingSample(null);
-              }
-            }}
-            onEnded={() => {
-              setIsPlaying(false);
-              setPlayingSample(null);
-            }}
-          />
+          <audio ref={player.audioRef} {...player.audioProps} />
         </Stack>
       </Container>
 

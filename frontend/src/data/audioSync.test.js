@@ -8,11 +8,12 @@ import {
 } from "./audioSync";
 import { offlineDb } from "./db";
 
-function taggedSample({ id, sampleStatus, songStatus, song = true, triagedAt = null }) {
+function taggedSample({ id, audioVersion = `hash-${id}`, sampleStatus, songStatus, song = true, triagedAt = null }) {
   return {
     id,
     filename: `${id}.mp3`,
-    audio_url: `/samples/${id}/audio`,
+    audio_version: audioVersion,
+    audio_url: `/samples/${id}/audio?v=${audioVersion}`,
     triaged_at: triagedAt,
     tags: sampleStatus
       ? [{ id: id * 10, category: "Sample Status", name: sampleStatus }]
@@ -31,7 +32,13 @@ function taggedSample({ id, sampleStatus, songStatus, song = true, triagedAt = n
 
 class MemoryCache {
   constructor() { this.items = new Map(); }
-  key(request) { return new Request(request).url; }
+  key(request) {
+    if (request instanceof Request) {
+      return request.url;
+    }
+
+    return new URL(request, window.location.origin).href;
+  }
   async match(request) { return this.items.get(this.key(request)); }
   async put(request, response) { this.items.set(this.key(request), response); }
   async delete(request) { return this.items.delete(this.key(request)); }
@@ -44,7 +51,10 @@ beforeEach(async () => {
   await offlineDb.delete();
   await offlineDb.open();
   memoryCache = new MemoryCache();
-  vi.stubGlobal("caches", { open: vi.fn().mockResolvedValue(memoryCache) });
+  vi.stubGlobal("caches", {
+    open: vi.fn().mockResolvedValue(memoryCache),
+    delete: vi.fn().mockResolvedValue(true),
+  });
 });
 
 afterEach(async () => {
@@ -80,7 +90,7 @@ describe("audio eligibility", () => {
 describe("audio synchronisation", () => {
   it("downloads missing eligible audio and removes obsolete cached audio", async () => {
     await memoryCache.put(
-      new Request("http://localhost/samples/99/audio"),
+      new Request("http://localhost/samples/99/audio?v=old"),
       new Response("obsolete", { headers: { "content-length": "8" } }),
     );
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (request) =>
@@ -102,7 +112,54 @@ describe("audio synchronisation", () => {
     expect(result.requiredCount).toBe(2);
     expect(result.cachedCount).toBe(2);
     expect(result.failedCount).toBe(0);
-    expect(await memoryCache.match("http://localhost/samples/99/audio")).toBeUndefined();
+    expect(await memoryCache.match("http://localhost/samples/99/audio?v=old")).toBeUndefined();
+  });
+
+  it("replaces an old audio version when the same sample ID points to new content", async () => {
+    await memoryCache.put(
+      "/samples/60/audio?v=old-hash",
+      new Response("old-audio"),
+    );
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (request) =>
+      new Response(`new-audio-${request.url}`, {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      }),
+    ));
+
+    const result = await syncOfflineAudio({
+      samples: [taggedSample({ id: 60, audioVersion: "new-hash", song: false })],
+    });
+
+    expect(result.state).toBe("ready");
+    expect(await memoryCache.match("/samples/60/audio?v=old-hash")).toBeUndefined();
+    expect(await memoryCache.match("/samples/60/audio?v=new-hash")).toBeDefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not re-download the same sample ID with the same audio version", async () => {
+    await memoryCache.put(
+      "/samples/60/audio?v=same-hash",
+      new Response("current-audio"),
+    );
+    vi.stubGlobal("fetch", vi.fn());
+
+    const result = await syncOfflineAudio({
+      samples: [taggedSample({ id: 60, audioVersion: "same-hash", song: false })],
+    });
+
+    expect(result.state).toBe("ready");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("deletes the obsolete v1 cache", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (request) =>
+      new Response(`audio-${request.url}`, { status: 200 }),
+    ));
+
+    await syncOfflineAudio({ samples: [] });
+
+    expect(caches.delete).toHaveBeenCalledWith("song-ideas-audio-v1");
   });
 
   it("reports incomplete when a download fails", async () => {

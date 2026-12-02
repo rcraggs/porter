@@ -1,4 +1,19 @@
 import pytest
+from pathlib import Path
+import os
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+# Must be selected before test modules import app.database.
+os.environ["MUSIC_SAMPLES_CONFIG"] = str(
+    BACKEND_DIR / "config.test.toml"
+)
 
 
 TEST_CANDIDATE_SCORING = {
@@ -52,7 +67,27 @@ TEST_CANDIDATE_NAME_MATCHING = {
     ],
 }
 
+@pytest.fixture()
+def test_database():
+    """Provide an isolated in-memory SQLite engine and session factory."""
 
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    TestingSession = sessionmaker(
+        bind=engine,
+        autoflush=False,
+        autocommit=False,
+    )
+
+    try:
+        yield engine, TestingSession
+    finally:
+        engine.dispose()
+        
 @pytest.fixture
 def candidate_scoring(monkeypatch):
     import app.web as web
