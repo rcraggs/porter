@@ -123,7 +123,10 @@ export default function SamplesPage() {
         setTagCategories(data.tagCategories);
         setSongs(data.songs);
       } catch (err) {
-        if (err.name !== "AbortError") setError(err.message);
+        if (err.name !== "AbortError") {
+          console.error("SamplesPage initial library load failed", err);
+          setError(err.message);
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }

@@ -42,6 +42,22 @@ export const libraryRepository = {
         tagsRepository.listActive({ signal }),
         songsRepository.list({ signal }),
       ]);
+
+      console.log("Library API responses", {
+        samples,
+        tagCategories,
+        songs,
+      });
+
+      console.log("Library API response types", {
+        samplesConstructor: samples?.constructor?.name,
+        tagCategoriesConstructor: tagCategories?.constructor?.name,
+        songsConstructor: songs?.constructor?.name,
+
+        samplesIsArray: Array.isArray(samples),
+        tagCategoriesIsArray: Array.isArray(tagCategories),
+        songsIsArray: Array.isArray(songs),
+      });
       const lastSuccessfulSync = await replaceLibrarySnapshot({
         samples,
         songs,
