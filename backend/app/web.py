@@ -27,6 +27,8 @@ from app.models import (
 )
 from app.workflow import run_ingest_workflow
 from app.tag_admin import router as tag_admin_router
+from app.preview import PreviewRangeError, validate_preview_range
+
 
 app = FastAPI(title="Music Samples")
 app.include_router(tag_admin_router)
@@ -122,6 +124,9 @@ class SampleUpdate(BaseModel):
     preview_start_seconds: float | None = None
     preview_end_seconds: float | None = None
 
+class SamplePreviewUpdate(BaseModel):
+    start_seconds: float | None = None
+    end_seconds: float | None = None
 
 class SampleSongUpdate(BaseModel):
     song_id: int | None
@@ -215,7 +220,12 @@ def serialise_sample(db, sample: Sample) -> dict:
         "time_signature_confidence": sample.time_signature_confidence,
         "version": sample.version,
         "analysis_error": sample.analysis_error,
-        "audio_url": f"/samples/{sample.id}/audio",
+        "audio_version": sample.content_hash,
+        "audio_url": (
+            f"/samples/{sample.id}/audio?v={sample.content_hash}"
+            if sample.content_hash
+            else f"/samples/{sample.id}/audio"
+        ),
     }
 
 
@@ -379,6 +389,42 @@ def update_song_tags(
         db.refresh(song)
         return serialise_song(db, song)
 
+@app.put("/samples/{sample_id}/preview")
+def update_sample_preview(
+    sample_id: int,
+    update: SamplePreviewUpdate,
+) -> dict:
+    """Validate and persist one sample's explicit preview range."""
+
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+
+        if sample is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Sample not found",
+            )
+
+        try:
+            preview = validate_preview_range(
+                start_seconds=update.start_seconds,
+                end_seconds=update.end_seconds,
+                music_start_seconds=sample.music_start_seconds,
+                duration_seconds=sample.duration_seconds,
+            )
+        except PreviewRangeError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=exc.detail(),
+            ) from exc
+
+        sample.preview_start_seconds = preview.start_seconds
+        sample.preview_end_seconds = preview.end_seconds
+
+        db.commit()
+        db.refresh(sample)
+
+        return serialise_sample(db, sample)
 
 @app.patch("/samples/{sample_id}")
 def update_sample(sample_id: int, update: SampleUpdate) -> dict:

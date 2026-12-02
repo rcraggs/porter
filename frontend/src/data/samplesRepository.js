@@ -57,7 +57,13 @@ export const samplesRepository = {
     });
   },
 
-  audioUrl(sampleId) {
-    return `/samples/${sampleId}/audio`;
+  audioUrl(sampleOrId) {
+    const sample = typeof sampleOrId === "object" ? sampleOrId : null;
+    const sampleId = sample?.id ?? sampleOrId;
+    const version = sample?.audio_version;
+    const path = `/samples/${sampleId}/audio`;
+    return version
+      ? `${path}?v=${encodeURIComponent(version)}`
+      : path;
   },
 };

@@ -1,7 +1,8 @@
 import { readLibrarySnapshot, getMetadata, setMetadata } from "./db";
 import { samplesRepository } from "./samplesRepository";
 
-export const AUDIO_CACHE_NAME = "song-ideas-audio-v1";
+export const AUDIO_CACHE_NAME = "song-ideas-audio-v2";
+const OBSOLETE_AUDIO_CACHE_NAMES = ["song-ideas-audio-v1"];
 export const AUDIO_SYNC_METADATA_KEY = "audioSyncStatus";
 const EXCLUDED_SONG_STATUSES = new Set(["finished", "recorded", "abandoned"]);
 
@@ -28,7 +29,7 @@ export function eligibleAudioSamples(samples) {
 }
 
 function audioRequest(sample) {
-  const path = sample.audio_url || samplesRepository.audioUrl(sample.id);
+  const path = samplesRepository.audioUrl(sample);
 
   return new Request(
     new URL(path, window.location.origin).href,
@@ -43,8 +44,16 @@ function sampleIdFromAudioUrl(url) {
   return match ? Number(match[1]) : null;
 }
 
+export async function deleteObsoleteAudioCaches() {
+  if (!("caches" in window)) return;
+  await Promise.all(
+    OBSOLETE_AUDIO_CACHE_NAMES.map((cacheName) => caches.delete(cacheName)),
+  );
+}
+
 export async function readCachedAudioSampleIds() {
   if (!("caches" in window)) return new Set();
+  await deleteObsoleteAudioCaches();
   const cache = await caches.open(AUDIO_CACHE_NAME);
   const ids = (await cache.keys())
     .map((request) => sampleIdFromAudioUrl(request.url))
@@ -54,6 +63,7 @@ export async function readCachedAudioSampleIds() {
 
 export async function isSampleAudioCached(sample) {
   if (!("caches" in window)) return false;
+  await deleteObsoleteAudioCaches();
   const cache = await caches.open(AUDIO_CACHE_NAME);
   return Boolean(await cache.match(audioRequest(sample)));
 }
@@ -87,6 +97,7 @@ export async function syncOfflineAudio({ samples, onProgress, signal } = {}) {
   if (!("caches" in window)) {
     throw new Error("Audio caching is not supported by this browser.");
   }
+  await deleteObsoleteAudioCaches();
   const sourceSamples = samples ?? (await readLibrarySnapshot()).samples;
   const eligible = eligibleAudioSamples(sourceSamples);
   const required = new Map(eligible.map((sample) => {

@@ -29,7 +29,6 @@ import { useServerStatus } from "../context/ServerStatusContext";
 import { libraryRepository } from "../data/libraryRepository";
 import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
-import TagSummary from "../components/TagSummary";
 
 function songStatus(song) {
   return (
@@ -38,8 +37,6 @@ function songStatus(song) {
     )?.name ?? null
   );
 }
- 
-
 
 export default function SongPage() {
   const { songId } = useParams();
@@ -362,7 +359,7 @@ export default function SongPage() {
 
     setPlayingSample(sample);
     setIsPlaying(false);
-    audio.src = sample.audio_url;
+    audio.src = samplesRepository.audioUrl(sample);
     audio.load();
     const previewStart = sample.preview_start_seconds
       ?? sample.music_start_seconds
@@ -504,8 +501,8 @@ export default function SongPage() {
                     </Text>
                   </>
                 )}
-              </Group> 
-              <TagSummary tags={song.tags} />
+              </Group>
+
               {song.notes && <Text>{song.notes}</Text>}
             </Stack>
           </Paper>
