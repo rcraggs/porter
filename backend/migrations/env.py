@@ -1,71 +1,59 @@
 """Alembic migration environment."""
 
 from logging.config import fileConfig
-
 from alembic import context
 from sqlalchemy import engine_from_config, pool
-
-from app.config import load_config
-from app.database import Base
-
-# Import models so they are registered with Base.metadata.
-from app import models  # noqa: F401
+from app.config import load_config, set_config_path
 
 
 config = context.config
-
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+x_arguments = context.get_x_argument(as_dictionary=True)
+config_path = x_arguments.get("config")
+if not config_path:
+    raise RuntimeError(
+        "Alembic requires an explicit application config. "
+        "Use: alembic -x config=config.dev.toml <command>"
+    )
+set_config_path(config_path)
+
+# Import after config selection because database.py initialises on import.
+from app.database import Base  # noqa: E402
+from app import models  # noqa: E402,F401
 
 app_config = load_config()
-
-config.set_main_option(
-    "sqlalchemy.url",
-    app_config["database"]["url"],
-)
-
+config.set_main_option("sqlalchemy.url", app_config["database"]["url"])
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
     """Run migrations without creating a database connection."""
-
-    url = config.get_main_option("sqlalchemy.url")
-
     context.configure(
-        url=url,
+        url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
         literal_binds=True,
-        dialect_opts={
-            "paramstyle": "named",
-        },
+        dialect_opts={"paramstyle": "named"},
         compare_type=True,
     )
-
     with context.begin_transaction():
         context.run_migrations()
 
 
 def run_migrations_online() -> None:
     """Run migrations using a database connection."""
-
     connectable = engine_from_config(
-        config.get_section(
-            config.config_ini_section,
-            {}
-        ),
+        config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
-
     with connectable.connect() as connection:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
         )
-
         with context.begin_transaction():
             context.run_migrations()
 

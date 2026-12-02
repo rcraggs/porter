@@ -178,6 +178,6 @@ The final configuration should serve the compiled `frontend/dist` PWA and proxy 
 
 ```text
 FastAPI → 127.0.0.1:8001
-```
+```x§
 
 The public-facing server should use HTTPS so that the PWA has a secure origin for reliable service-worker installation and offline operation.

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 
 from app.config import load_config
+from app.diagnostics import collect_diagnostics
 from app.database import SessionLocal
 from app.models import (
     ProcessedAudioHash,
@@ -33,7 +34,8 @@ app.include_router(tag_admin_router)
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    """Return the active config, database and migration diagnostics."""
+    return collect_diagnostics(validate=False)
 
 _ingest_lock = Lock()
 _ingest_state = {
