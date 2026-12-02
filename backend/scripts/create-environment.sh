@@ -78,7 +78,7 @@ cd "$BACKEND_DIR"
 echo
 echo "Running database migrations..."
 
-MUSIC_SAMPLES_ENV="$ENVIRONMENT" alembic upgrade head
+alembic -x config="$CONFIG" upgrade head
 
 echo
 echo "Environment '$ENVIRONMENT' created successfully."
