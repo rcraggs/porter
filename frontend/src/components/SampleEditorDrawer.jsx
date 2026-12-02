@@ -211,7 +211,7 @@ export default function SampleEditorDrawer({
             />
 
             <TagWall
-              sample={sample}
+              item={sample}
               categories={categories}
               saving={saving}
               onTagsChange={onTagsChange}

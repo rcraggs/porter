@@ -25,6 +25,7 @@ import {
   Title,
   ScrollArea,
 } from "@mantine/core";
+import TagSummary from "../components/TagSummary";
 import { IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -354,11 +355,14 @@ export default function SamplesPage() {
       if (sample.id !== sampleId) return sample;
       const categoryIds = new Set(category?.tags.map((tag) => tag.id) ?? []);
       const existing = (sample.tags ?? []).filter((tag) => !categoryIds.has(tag.id));
-      const selected = category?.tags.filter((tag) => tagIds.includes(tag.id)).map((tag) => ({
-        ...tag,
-        category_id: category.id,
-        category: category.name,
-      })) ?? [];
+      const selected = category?.tags
+        .filter((tag) => tagIds.includes(tag.id))
+        .map((tag) => ({
+          ...tag,
+          category_id: category.id,
+          category: category.name,
+          color: category.color,
+        })) ?? [];
       return { ...sample, tags: [...existing, ...selected] };
     }));
     try {
@@ -761,7 +765,7 @@ function DroppableGroup({
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap">
           {group.song ? (
-            <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+            <Group gap="xs" wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
               <StatusIndicator
                 status={songStatus(group.song)}
                 showEmoji={showStatusEmoji}
@@ -771,7 +775,7 @@ function DroppableGroup({
               size="h4"
               role="button"
               tabIndex={0}
-              style={{ cursor: "pointer", flex: 1, minWidth: 0 }}
+              style={{ cursor: "pointer", minWidth: 0 }}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => onOpenSong(group.song.id)}
               onKeyDown={(event) => {
@@ -780,6 +784,7 @@ function DroppableGroup({
               >
                 {group.song.title}
               </Title>
+              <TagSummary tags={group.song.tags} />
             </Group>
           ) : <Title order={2} size="h4">{group.key === "inbox" ? "Inbox" : "Unassigned"}</Title>}
           <Badge

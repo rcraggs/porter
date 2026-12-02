@@ -11,7 +11,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useEffect, useState } from "react";
-import MetadataSection from "./MetadataSection";
+import TagWall from "./TagWall";
 
 const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
 
@@ -155,17 +155,12 @@ export default function SongEditorDrawer({
           onChange={(event) => setNotes(event.target.value)}
           onBlur={saveNotes}
         />
-        <Stack gap="sm">
-          {categories.map((category) => (
-            <MetadataSection
-              key={category.id}
-              category={category}
-              selectedTagIds={selectedTagIds(category)}
-              saving={saving}
-              onChange={(tagIds) => onTagsChange(song.id, category.id, tagIds)}
-            />
-          ))}
-        </Stack>
+        <TagWall
+          item={song}
+          categories={categories}
+          saving={saving}
+          onTagsChange={onTagsChange}
+        />
       </Stack>
     </Drawer>
   );

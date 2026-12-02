@@ -13,18 +13,20 @@ const CATEGORY_COLORS = [
 ];
 
 export default function TagWall({
-  sample,
-  categories,
-  saving,
-  onTagsChange,
-}) {
-  if (!sample) return null;
+    item,
+    categories,
+    saving,
+    onTagsChange,
+  }) {
+    if (!item) return null;
 
-  const selectedIds = new Set((sample.tags ?? []).map((tag) => tag.id));
+    const selectedIds = new Set(
+      (item.tags ?? []).map((tag) => tag.id)
+    );
 
   function categorySelectedIds(category) {
     const tagIds = new Set(category.tags.map((tag) => tag.id));
-    return (sample.tags ?? [])
+    return (item.tags ?? [])
       .filter((tag) => tagIds.has(tag.id))
       .map((tag) => tag.id);
   }
@@ -44,7 +46,7 @@ export default function TagWall({
           ? []
           : [tag.id];
 
-    onTagsChange(sample.id, category.id, next);
+    onTagsChange(item.id, category.id, next);
   }
 
   return (
@@ -61,7 +63,7 @@ export default function TagWall({
       }}
     >
       {categories.flatMap((category, categoryIndex) => {
-        const color = CATEGORY_COLORS[categoryIndex % CATEGORY_COLORS.length];
+        const color = category.color ?? "gray";
         const items = [];
 
         if (categoryIndex > 0) {

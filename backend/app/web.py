@@ -162,6 +162,7 @@ def _get_tags(db, association, entity_column, entity_id: int) -> list[dict]:
             "id": tag.id,
             "name": tag.name,
             "category_id": category.id,
+            "color": category.color,
             "category": category.name,
         }
         for tag, category in rows
@@ -308,6 +309,7 @@ def get_tag_categories() -> list[dict]:
                 "id": category.id,
                 "name": category.name,
                 "selection_mode": category.selection_mode,
+                "color": category.color,
                 "applies_to_samples": category.applies_to_samples,
                 "applies_to_songs": category.applies_to_songs,
                 "tags": [

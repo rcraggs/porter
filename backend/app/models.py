@@ -74,6 +74,12 @@ class TagCategory(Base):
     applies_to_songs: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True
     )
+    color: Mapped[str] = mapped_column(
+        String,
+        nullable=False,
+        default="blue",
+        server_default="blue",
+    )
 
 
 class Tag(Base):

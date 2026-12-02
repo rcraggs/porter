@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Badge,
   Box,
   Card,
   Divider,
@@ -16,12 +15,8 @@ import {
   IconPlayerPlay,
 } from "@tabler/icons-react";
 import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
+import TagSummary from "./TagSummary";
 
-const VISIBLE_CATEGORIES = new Set([
-  "Purpose",
-  "Quality",
-  "Sample Status",
-]);
 
 function formatDuration(seconds) {
   if (seconds == null || Number.isNaN(Number(seconds))) {
@@ -51,10 +46,7 @@ export default function SampleCard({
 }) {
   const displayTitle = sample.title?.trim() || sample.filename;
 
-  const tags = (sample.tags ?? []).filter((tag) =>
-    VISIBLE_CATEGORIES.has(tag.category)
-  );
-
+  
   const sampleStatus = (sample.tags ?? []).find(
     (tag) => tag.category === "Sample Status"
   )?.name ?? null;
@@ -263,29 +255,9 @@ export default function SampleCard({
                 {formatDuration(previewDuration)}
               </Text>
             </Group>
-
-            {tags.length > 0 && (
-              <Group gap={5}>
-                {tags.map((tag) => (
-                  <Badge
-                    key={tag.id}
-                    size="xs"
-                    radius={0}
-                    variant="light"
-                    color={
-                      tag.category === "Sample Status"
-                        ? "orange"
-                        : tag.category === "Quality"
-                          ? "green"
-                          : "gray"
-                    }
-                    tt="none"
-                  >
-                    {tag.name}
-                  </Badge>
-                ))}
-              </Group>
-            )}
+            <TagSummary
+              tags={sample.tags}
+            />
             {sample.notes?.trim() && (
               <Text size="xs" c="dimmed" mt={6}>
                 {sample.notes}
