@@ -1,0 +1,13 @@
+https://HOSTNAME:8008 {
+    tls internal
+
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8001
+    }
+
+    handle {
+        root * frontend/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
