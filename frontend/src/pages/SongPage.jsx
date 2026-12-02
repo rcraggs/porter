@@ -30,6 +30,8 @@ import { useServerStatus } from "../context/ServerStatusContext";
 import { libraryRepository } from "../data/libraryRepository";
 import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
+import TagSummary from "../components/TagSummary";
+
 
 function songStatus(song) {
   return (
@@ -447,7 +449,9 @@ export default function SongPage() {
                 </ActionIcon>
                 )}
               </Group>
-
+              
+              <TagSummary tags={song.tags} />
+              
               <Group gap="xs">
                 <Text size="sm" c="dimmed">
                   {song.bpm != null
