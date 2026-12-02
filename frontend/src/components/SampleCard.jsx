@@ -52,9 +52,7 @@ export default function SampleCard({
   )?.name ?? null;
 
   const previewStart = Number(
-    sample.preview_start_seconds
-      ?? sample.music_start_seconds
-      ?? 0
+    sample.preview_start_seconds ?? 0
   );
   const previewEnd = Number(
     sample.preview_end_seconds

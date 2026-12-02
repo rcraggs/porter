@@ -5,7 +5,6 @@ import pytest
 
 import app.analyse as analyse
 from app.analyse import (
-    _find_music_start,
     analyse_bpm,
     analyse_bpm_batch,
     estimate_time_signature,
@@ -24,7 +23,6 @@ def test_batch_adds_all_analysis_results():
 
         return {
             "duration_seconds": 120.5,
-            "music_start_seconds": 4.25,
             "bpm": 111.0,
             "beat_confidence": 3.5,
             "time_signature": "4/4",
@@ -41,7 +39,6 @@ def test_batch_adds_all_analysis_results():
             "path": "/music/sample.wav",
             "filename": "sample.wav",
             "duration_seconds": 120.5,
-            "music_start_seconds": 4.25,
             "bpm": 111.0,
             "beat_confidence": 3.5,
             "time_signature": "4/4",
@@ -64,7 +61,6 @@ def test_batch_does_not_modify_original_input():
     def fake_analyser(filename: str | Path) -> dict:
         return {
             "duration_seconds": 60.0,
-            "music_start_seconds": 2.0,
             "bpm": 120.0,
             "beat_confidence": 4.0,
             "time_signature": "4/4",
@@ -87,7 +83,6 @@ def test_batch_handles_unknown_time_signature():
     def fake_analyser(filename: str | Path) -> dict:
         return {
             "duration_seconds": 90.0,
-            "music_start_seconds": 0.0,
             "bpm": 87.5,
             "beat_confidence": 2.1,
             "time_signature": "unknown",
@@ -112,7 +107,6 @@ def test_batch_allows_missing_optional_time_signature_fields():
     def fake_analyser(filename: str | Path) -> dict:
         return {
             "duration_seconds": 60.0,
-            "music_start_seconds": 0.0,
             "bpm": 100.0,
             "beat_confidence": 2.5,
         }
@@ -139,7 +133,6 @@ def test_batch_continues_after_analysis_failure():
 
         return {
             "duration_seconds": 60.0,
-            "music_start_seconds": 3.0,
             "bpm": 111.0,
             "beat_confidence": 4.0,
             "time_signature": "3/4",
@@ -152,7 +145,6 @@ def test_batch_continues_after_analysis_failure():
     )
 
     assert result[0]["duration_seconds"] is None
-    assert result[0]["music_start_seconds"] is None
     assert result[0]["bpm"] is None
     assert result[0]["beat_confidence"] is None
     assert result[0]["time_signature"] is None
@@ -162,7 +154,6 @@ def test_batch_continues_after_analysis_failure():
     )
 
     assert result[1]["duration_seconds"] == 60.0
-    assert result[1]["music_start_seconds"] == 3.0
     assert result[1]["bpm"] == 111.0
     assert result[1]["beat_confidence"] == 4.0
     assert result[1]["time_signature"] == "3/4"
@@ -179,7 +170,6 @@ def test_batch_processes_multiple_successful_files():
     results_by_path = {
         "/music/one.wav": {
             "duration_seconds": 100.0,
-            "music_start_seconds": 0.0,
             "bpm": 120.0,
             "beat_confidence": 4.1,
             "time_signature": "4/4",
@@ -187,7 +177,6 @@ def test_batch_processes_multiple_successful_files():
         },
         "/music/two.wav": {
             "duration_seconds": 80.0,
-            "music_start_seconds": 6.5,
             "bpm": 90.0,
             "beat_confidence": 3.2,
             "time_signature": "3/4",
@@ -211,54 +200,8 @@ def test_batch_processes_multiple_successful_files():
     assert result[1]["bpm"] == 90.0
     assert result[1]["time_signature"] == "3/4"
 
-def test_find_music_start_returns_zero_for_short_audio():
-    audio = np.ones(
-        analyse.FRAME_SIZE - 1,
-        dtype=np.float32,
-    )
-
-    assert _find_music_start(audio) == 0
 
 
-def test_find_music_start_returns_zero_for_sustained_audio_from_start():
-    audio = np.ones(
-        analyse.SAMPLE_RATE * 3,
-        dtype=np.float32,
-    )
-
-    assert _find_music_start(audio) == 0
-
-
-def test_find_music_start_detects_sustained_audio_after_silence():
-    silence = np.zeros(
-        analyse.SAMPLE_RATE,
-        dtype=np.float32,
-    )
-    music = np.ones(
-        analyse.SAMPLE_RATE * 3,
-        dtype=np.float32,
-    )
-    audio = np.concatenate([silence, music])
-
-    start = _find_music_start(audio)
-
-    assert start > 0
-    assert start <= analyse.SAMPLE_RATE + analyse.HOP_SIZE
-
-
-def test_find_music_start_falls_back_to_zero_without_sustained_activity():
-    audio = np.zeros(
-        analyse.SAMPLE_RATE * 3,
-        dtype=np.float32,
-    )
-
-    # Short isolated activity is deliberately insufficient.
-    audio[
-        analyse.SAMPLE_RATE:
-        analyse.SAMPLE_RATE + analyse.FRAME_SIZE
-    ] = 1.0
-
-    assert _find_music_start(audio) == 0
 
 
 def test_time_signature_unknown_with_too_few_beats():
@@ -367,11 +310,6 @@ def test_analyse_bpm_returns_rounded_analysis(
     )
     monkeypatch.setattr(
         analyse,
-        "_find_music_start",
-        lambda audio: 0,
-    )
-    monkeypatch.setattr(
-        analyse,
         "estimate_time_signature",
         lambda audio, beats: {
             "time_signature": "4/4",
@@ -383,7 +321,6 @@ def test_analyse_bpm_returns_rounded_analysis(
 
     assert result == {
         "duration_seconds": 4.0,
-        "music_start_seconds": 0.0,
         "bpm": 119.77,
         "beat_confidence": 3.25,
         "time_signature": "4/4",
@@ -391,18 +328,16 @@ def test_analyse_bpm_returns_rounded_analysis(
     }
 
 
-def test_analyse_bpm_analyses_from_detected_music_start(
+
+
+
+def test_analyse_bpm_analyses_complete_recording(
     tmp_path,
     monkeypatch,
 ):
     path = tmp_path / "sample.wav"
     path.touch()
-
-    audio = np.ones(
-        analyse.SAMPLE_RATE * 5,
-        dtype=np.float32,
-    )
-    music_start = analyse.SAMPLE_RATE
+    audio = np.ones(analyse.SAMPLE_RATE * 5, dtype=np.float32)
 
     class FakeLoader:
         def __init__(self, **kwargs):
@@ -411,41 +346,22 @@ def test_analyse_bpm_analyses_from_detected_music_start(
         def __call__(self):
             return audio
 
-    analysed_lengths = []
+    analysed = []
 
     class FakeRhythmExtractor:
         def __init__(self, **kwargs):
             pass
 
-        def __call__(self, music_audio):
-            analysed_lengths.append(len(music_audio))
-            return (
-                100.0,
-                np.arange(12, dtype=np.float32),
-                2.0,
-                [],
-                [],
-            )
+        def __call__(self, analysed_audio):
+            analysed.append(analysed_audio)
+            return (100.0, np.arange(12, dtype=np.float32), 2.0, [], [])
 
-    monkeypatch.setattr(
-        analyse.es,
-        "MonoLoader",
-        FakeLoader,
-    )
-    monkeypatch.setattr(
-        analyse.es,
-        "RhythmExtractor2013",
-        FakeRhythmExtractor,
-    )
-    monkeypatch.setattr(
-        analyse,
-        "_find_music_start",
-        lambda audio: music_start,
-    )
+    monkeypatch.setattr(analyse.es, "MonoLoader", FakeLoader)
+    monkeypatch.setattr(analyse.es, "RhythmExtractor2013", FakeRhythmExtractor)
     monkeypatch.setattr(
         analyse,
         "estimate_time_signature",
-        lambda audio, beats: {
+        lambda analysed_audio, beats: {
             "time_signature": "4/4",
             "time_signature_confidence": 0.5,
         },
@@ -453,75 +369,6 @@ def test_analyse_bpm_analyses_from_detected_music_start(
 
     result = analyse_bpm(path)
 
-    assert analysed_lengths == [
-        len(audio) - music_start,
-    ]
-    assert result["music_start_seconds"] == 1.0
-
-
-def test_analyse_bpm_falls_back_when_music_section_is_too_short(
-    tmp_path,
-    monkeypatch,
-):
-    path = tmp_path / "sample.wav"
-    path.touch()
-
-    audio = np.ones(
-        analyse.SAMPLE_RATE * 3,
-        dtype=np.float32,
-    )
-
-    # Leaves only one second, triggering the complete-recording fallback.
-    detected_start = analyse.SAMPLE_RATE * 2
-
-    class FakeLoader:
-        def __init__(self, **kwargs):
-            pass
-
-        def __call__(self):
-            return audio
-
-    analysed_lengths = []
-
-    class FakeRhythmExtractor:
-        def __init__(self, **kwargs):
-            pass
-
-        def __call__(self, music_audio):
-            analysed_lengths.append(len(music_audio))
-            return (
-                90.0,
-                np.arange(12, dtype=np.float32),
-                1.5,
-                [],
-                [],
-            )
-
-    monkeypatch.setattr(
-        analyse.es,
-        "MonoLoader",
-        FakeLoader,
-    )
-    monkeypatch.setattr(
-        analyse.es,
-        "RhythmExtractor2013",
-        FakeRhythmExtractor,
-    )
-    monkeypatch.setattr(
-        analyse,
-        "_find_music_start",
-        lambda audio: detected_start,
-    )
-    monkeypatch.setattr(
-        analyse,
-        "estimate_time_signature",
-        lambda audio, beats: {
-            "time_signature": "unknown",
-            "time_signature_confidence": 0.0,
-        },
-    )
-
-    result = analyse_bpm(path)
-
-    assert analysed_lengths == [len(audio)]
-    assert result["music_start_seconds"] == 0.0
+    assert len(analysed) == 1
+    assert analysed[0] is audio
+    assert result["duration_seconds"] == 5.0

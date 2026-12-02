@@ -37,10 +37,7 @@ export function normalisePreviewRange({
 export function effectivePreviewRange(sample) {
   const duration = finiteNumber(sample?.duration_seconds);
   return normalisePreviewRange({
-    start:
-      sample?.preview_start_seconds ??
-      sample?.music_start_seconds ??
-      0,
+    start: sample?.preview_start_seconds ?? 0,
     end: sample?.preview_end_seconds ?? duration,
     duration,
   });

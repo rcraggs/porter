@@ -211,7 +211,6 @@ def serialise_sample(db, sample: Sample) -> dict:
         "song": serialise_song(db, sample.song) if sample.song else None,
         "triaged_at": sample.triaged_at.isoformat() if sample.triaged_at else None,
         "duration_seconds": sample.duration_seconds,
-        "music_start_seconds": sample.music_start_seconds,
         "preview_start_seconds": sample.preview_start_seconds,
         "preview_end_seconds": sample.preview_end_seconds,
         "bpm": sample.bpm,
@@ -409,7 +408,6 @@ def update_sample_preview(
             preview = validate_preview_range(
                 start_seconds=update.start_seconds,
                 end_seconds=update.end_seconds,
-                music_start_seconds=sample.music_start_seconds,
                 duration_seconds=sample.duration_seconds,
             )
         except PreviewRangeError as exc:
@@ -477,7 +475,7 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
             effective_start = (
                 next_start
                 if next_start is not None
-                else sample.music_start_seconds or 0.0
+                else 0.0
             )
             effective_end = (
                 next_end
@@ -551,7 +549,6 @@ def duplicate_sample(sample_id: int) -> dict:
             song_id=source.song_id,
             triaged_at=source.triaged_at,
             duration_seconds=source.duration_seconds,
-            music_start_seconds=source.music_start_seconds,
             preview_start_seconds=source.preview_start_seconds,
             preview_end_seconds=source.preview_end_seconds,
             bpm=source.bpm,

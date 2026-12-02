@@ -35,7 +35,6 @@ def validate_preview_range(
     *,
     start_seconds: float | None,
     end_seconds: float | None,
-    music_start_seconds: float | None,
     duration_seconds: float | None,
 ) -> PreviewRange:
     """Validate requested values and return the canonical persisted range."""
@@ -50,7 +49,7 @@ def validate_preview_range(
     effective_start = (
         start_seconds
         if start_seconds is not None
-        else music_start_seconds or 0.0
+        else 0.0
     )
     effective_end = (
         end_seconds

@@ -18,7 +18,6 @@ def test_process_directory_runs_complete_pipeline(tmp_path: Path):
         for item in files:
             enriched = dict(item)
             enriched["duration_seconds"] = 120.0
-            enriched["music_start_seconds"] = 2.5
             enriched["bpm"] = 120.0
             enriched["beat_confidence"] = 3.5
             enriched["time_signature"] = "4/4"
@@ -44,7 +43,6 @@ def test_process_directory_runs_complete_pipeline(tmp_path: Path):
         assert "session_id" in item
 
         assert item["duration_seconds"] == 120.0
-        assert item["music_start_seconds"] == 2.5
         assert item["bpm"] == 120.0
         assert item["beat_confidence"] == 3.5
         assert item["time_signature"] == "4/4"

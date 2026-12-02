@@ -9,89 +9,6 @@ import numpy as np
 
 SAMPLE_RATE = 44100
 
-# Parameters used to estimate where sustained music begins.
-FRAME_SIZE = 2048
-HOP_SIZE = 1024
-ACTIVE_THRESHOLD_DB = 12.0
-MIN_ACTIVE_SECONDS = 2.0
-
-
-def _find_music_start(audio: np.ndarray) -> int:
-    """Estimate where the main musical section begins.
-
-    Attempts to exclude silence, quiet talking, count-ins,
-    and similar low-level introductory material.
-
-    Returns the sample index at which analysis should begin.
-    Falls back to zero if no convincing start is found.
-    """
-
-    if len(audio) < FRAME_SIZE:
-        return 0
-
-    rms_values = []
-    positions = []
-
-    for start in range(
-        0,
-        len(audio) - FRAME_SIZE + 1,
-        HOP_SIZE,
-    ):
-        frame = audio[start:start + FRAME_SIZE]
-
-        rms = float(
-            np.sqrt(
-                np.mean(
-                    np.square(frame)
-                )
-            )
-        )
-
-        rms_values.append(rms)
-        positions.append(start)
-
-    if not rms_values:
-        return 0
-
-    rms_values = np.asarray(rms_values)
-
-    rms_db = 20.0 * np.log10(
-        np.maximum(rms_values, 1e-12)
-    )
-
-    reference_db = float(
-        np.percentile(rms_db, 90)
-    )
-
-    threshold_db = (
-        reference_db - ACTIVE_THRESHOLD_DB
-    )
-
-    required_frames = max(
-        1,
-        int(
-            MIN_ACTIVE_SECONDS
-            * SAMPLE_RATE
-            / HOP_SIZE
-        ),
-    )
-
-    active = rms_db >= threshold_db
-
-    consecutive = 0
-
-    for i, is_active in enumerate(active):
-        if is_active:
-            consecutive += 1
-
-            if consecutive >= required_frames:
-                first_frame = i - consecutive + 1
-                return positions[first_frame]
-        else:
-            consecutive = 0
-
-    return 0
-
 
 def estimate_time_signature(
     audio: np.ndarray,
@@ -287,20 +204,6 @@ def analyse_bpm(
         len(audio) / SAMPLE_RATE
     )
 
-    music_start_sample = (
-        _find_music_start(audio)
-    )
-
-    music_audio = audio[
-        music_start_sample:
-    ]
-
-    # Fall back to the complete recording if detecting the music
-    # start leaves too little material for useful analysis.
-    if len(music_audio) < SAMPLE_RATE * 2:
-        music_audio = audio
-        music_start_sample = 0
-
     rhythm = es.RhythmExtractor2013(
         method="multifeature",
     )
@@ -311,25 +214,16 @@ def analyse_bpm(
         confidence,
         _estimates,
         _intervals,
-    ) = rhythm(music_audio)
+    ) = rhythm(audio)
 
     meter = estimate_time_signature(
-        music_audio,
+        audio,
         beats,
-    )
-
-    music_start_seconds = (
-        music_start_sample
-        / SAMPLE_RATE
     )
 
     return {
         "duration_seconds": round(
             float(duration_seconds),
-            2,
-        ),
-        "music_start_seconds": round(
-            float(music_start_seconds),
             2,
         ),
         "bpm": round(
@@ -373,9 +267,6 @@ def analyse_bpm_batch(
                 "duration_seconds"
             )
 
-            enriched["music_start_seconds"] = analysis.get(
-                "music_start_seconds"
-            )
 
             enriched["bpm"] = analysis["bpm"]
 
@@ -395,7 +286,6 @@ def analyse_bpm_batch(
 
         except Exception as exc:
             enriched["duration_seconds"] = None
-            enriched["music_start_seconds"] = None
             enriched["bpm"] = None
             enriched["beat_confidence"] = None
             enriched["time_signature"] = None

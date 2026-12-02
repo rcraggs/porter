@@ -129,7 +129,6 @@ def persist_ingest_batch(
                         created_at=item["created_at"],
                         session_id=recording_session.id,
                         duration_seconds=item.get("duration_seconds"),
-                        music_start_seconds=item.get("music_start_seconds"),
                         bpm=item.get("bpm"),
                         beat_confidence=item.get("beat_confidence"),
                         time_signature=item.get("time_signature"),

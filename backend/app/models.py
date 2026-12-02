@@ -173,7 +173,6 @@ class Sample(Base):
         DateTime(timezone=True), nullable=True
     )
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
-    music_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     preview_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     preview_end_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     bpm: Mapped[float | None] = mapped_column(Float, nullable=True)

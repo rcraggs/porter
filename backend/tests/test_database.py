@@ -78,7 +78,6 @@ def make_sample(
         "created_at": created_at,
         "session_id": session_id,
         "duration_seconds": 120.5,
-        "music_start_seconds": 3.25,
         "bpm": 118.2,
         "beat_confidence": 3.7,
         "time_signature": "4/4",
@@ -121,7 +120,6 @@ def test_persist_ingest_batch_creates_session_and_sample(
         assert sample.filename == "sample.wav"
         assert sample.path == "/music/sample.wav"
         assert sample.duration_seconds == 120.5
-        assert sample.music_start_seconds == 3.25
         assert sample.bpm == 118.2
         assert sample.beat_confidence == 3.7
         assert sample.time_signature == "4/4"

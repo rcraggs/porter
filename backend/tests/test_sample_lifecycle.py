@@ -79,7 +79,6 @@ def populated_sample(test_database):
             created_at=datetime.now(timezone.utc),
             song_id=song.id,
             duration_seconds=20.0,
-            music_start_seconds=1.5,
             preview_start_seconds=3.0,
             preview_end_seconds=12.0,
             bpm=120,

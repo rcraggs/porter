@@ -41,19 +41,17 @@ describe("effectivePreviewRange", () => {
   it("uses explicit preview values", () => {
     expect(effectivePreviewRange({
       duration_seconds: 10,
-      music_start_seconds: 2,
       preview_start_seconds: 3,
       preview_end_seconds: 8,
     })).toEqual([3, 8]);
   });
 
-  it("falls back to music start and duration", () => {
+  it("defaults to the complete recording", () => {
     expect(effectivePreviewRange({
       duration_seconds: 10,
-      music_start_seconds: 2,
       preview_start_seconds: null,
       preview_end_seconds: null,
-    })).toEqual([2, 10]);
+    })).toEqual([0, 10]);
   });
 
   it("reports the effective preview duration", () => {

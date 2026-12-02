@@ -81,7 +81,6 @@ def make_sample(
         ),
         "session_id": "session-001",
         "duration_seconds": 60.0,
-        "music_start_seconds": 0.0,
         "bpm": 120.0,
         "beat_confidence": 3.0,
         "time_signature": "4/4",

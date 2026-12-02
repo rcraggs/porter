@@ -105,7 +105,6 @@ def audio_sample(test_database):
             ),
             session_id=recording_session.id,
             duration_seconds=20.0,
-            music_start_seconds=1.5,
         )
 
         db.add(sample)

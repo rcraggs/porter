@@ -23,7 +23,7 @@ function roundTime(value) {
 function effectiveRange(sample, duration) {
   const maximumStart = Math.max(0, duration - MIN_PREVIEW_SECONDS);
   const start = clamp(
-    sample.preview_start_seconds ?? sample.music_start_seconds ?? 0,
+    sample.preview_start_seconds ?? 0,
     0,
     maximumStart
   );
@@ -175,7 +175,6 @@ export default function SamplePreviewEditor({
     sample.id,
     sample.preview_start_seconds,
     sample.preview_end_seconds,
-    sample.music_start_seconds,
     duration,
   ]);
 

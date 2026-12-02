@@ -40,9 +40,7 @@ export function useSamplePlayer({ ensureAudioAvailable, onError, beforePlay }) {
     setIsPlaying(false);
     audio.src = samplesRepository.audioUrl(sample);
     audio.load();
-    audio.currentTime = sample.preview_start_seconds
-      ?? sample.music_start_seconds
-      ?? 0;
+    audio.currentTime = sample.preview_start_seconds ?? 0;
     audio.play().catch(reportPlaybackError);
     return true;
   }, [beforePlay, ensureAudioAvailable, playingSampleId, reportPlaybackError]);
