@@ -93,7 +93,7 @@ def test_candidate_scoring_ranks_compatible_unassigned_sample_first(
         db.commit()
         song_id = song.id
 
-    response = client.get(f"/songs/{song_id}/candidates")
+    response = client.get(f"/api/songs/{song_id}/candidates")
     assert response.status_code == 200
     samples = response.json()["samples"]
     assert samples[0]["filename"] == "good.mp3"
@@ -139,7 +139,7 @@ def test_candidate_without_song_bpm_still_has_non_bpm_score(
         db.commit()
         song_id = song.id
 
-    response = client.get(f"/songs/{song_id}/candidates")
+    response = client.get(f"/api/songs/{song_id}/candidates")
     assert response.status_code == 200
     candidate = response.json()["samples"][0]
     assert candidate["score"] >= 15
@@ -215,7 +215,7 @@ def test_requested_purpose_gets_strong_bonus_and_changes_ranking(
         song_id = song.id
 
     response = client.get(
-        f"/songs/{song_id}/candidates?purpose=Bridge"
+        f"/api/songs/{song_id}/candidates?purpose=Bridge"
     )
 
     assert response.status_code == 200
@@ -265,7 +265,7 @@ def test_requested_purpose_does_not_filter_other_candidates(
         song_id = song.id
 
     response = client.get(
-        f"/songs/{song_id}/candidates?purpose=Bridge"
+        f"/api/songs/{song_id}/candidates?purpose=Bridge"
     )
 
     assert response.status_code == 200
@@ -340,7 +340,7 @@ def test_same_session_scores_once_and_suppresses_same_day_bonus(
         db.commit()
         song_id = song.id
 
-    response = client.get(f"/songs/{song_id}/candidates")
+    response = client.get(f"/api/songs/{song_id}/candidates")
     candidate_data = response.json()["samples"][0]
 
     assert _reason(candidate_data, "Recording session")["points"] == (
@@ -391,7 +391,7 @@ def test_same_day_different_session_gets_smaller_bonus(
         song_id = song.id
 
     candidate_data = client.get(
-        f"/songs/{song_id}/candidates"
+        f"/api/songs/{song_id}/candidates"
     ).json()["samples"][0]
 
     assert _reason(candidate_data, "Recording day")["points"] == (
@@ -429,7 +429,7 @@ def test_filename_and_title_similarity_uses_best_normalised_match(
         song_id = song.id
 
     candidate_data = client.get(
-        f"/songs/{song_id}/candidates"
+        f"/api/songs/{song_id}/candidates"
     ).json()["samples"][0]
     reason = _reason(candidate_data, "Name similarity")
 
@@ -455,7 +455,7 @@ def test_no_included_samples_gives_no_context_or_similarity_bonus(
         song_id = song.id
 
     candidate_data = client.get(
-        f"/songs/{song_id}/candidates"
+        f"/api/songs/{song_id}/candidates"
     ).json()["samples"][0]
 
     assert _reason(candidate_data, "Recording context")["points"] == 0

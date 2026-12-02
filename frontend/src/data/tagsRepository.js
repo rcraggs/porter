@@ -2,15 +2,15 @@ import { request } from "./api";
 
 export const tagsRepository = {
   listActive({ signal } = {}) {
-    return request("/tag-categories", { signal });
+    return request("/api/tag-categories", { signal });
   },
 
   listAdmin({ signal } = {}) {
-    return request("/tag-admin/categories", { signal });
+    return request("/api/tag-admin/categories", { signal });
   },
 
   createCategory(values, { signal } = {}) {
-    return request("/tag-admin/categories", {
+    return request("/api/tag-admin/categories", {
       method: "POST",
       body: values,
       signal,
@@ -18,7 +18,7 @@ export const tagsRepository = {
   },
 
   updateCategory(categoryId, changes, { signal } = {}) {
-    return request(`/tag-admin/categories/${categoryId}`, {
+    return request(`/api/tag-admin/categories/${categoryId}`, {
       method: "PATCH",
       body: changes,
       signal,
@@ -26,7 +26,7 @@ export const tagsRepository = {
   },
 
   reorderCategories(orderedIds, { signal } = {}) {
-    return request("/tag-admin/categories/reorder", {
+    return request("/api/tag-admin/categories/reorder", {
       method: "POST",
       body: { ordered_ids: orderedIds },
       signal,
@@ -34,7 +34,7 @@ export const tagsRepository = {
   },
 
   createTag(categoryId, values, { signal } = {}) {
-    return request(`/tag-admin/categories/${categoryId}/tags`, {
+    return request(`/api/tag-admin/categories/${categoryId}/tags`, {
       method: "POST",
       body: values,
       signal,
@@ -42,7 +42,7 @@ export const tagsRepository = {
   },
 
   updateTag(tagId, changes, { signal } = {}) {
-    return request(`/tag-admin/tags/${tagId}`, {
+    return request(`/api/tag-admin/tags/${tagId}`, {
       method: "PATCH",
       body: changes,
       signal,
@@ -50,7 +50,7 @@ export const tagsRepository = {
   },
 
   reorderTags(categoryId, orderedIds, { signal } = {}) {
-    return request(`/tag-admin/categories/${categoryId}/tags/reorder`, {
+    return request(`/api/tag-admin/categories/${categoryId}/tags/reorder`, {
       method: "POST",
       body: { ordered_ids: orderedIds },
       signal,

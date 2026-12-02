@@ -71,20 +71,16 @@ export default function TagsPage() {
     event.preventDefault();
     const name = newCategoryName.trim();
     if (!name) return;
-    await run(() => api("/tag-admin/categories", {
-      method: "POST",
-      body: JSON.stringify({ name }),
-    }));
+    await run(() => tagsRepository.createCategory({ name }));
     setNewCategoryName("");
   }
 
   async function reorderCategory(index, direction) {
     const ordered = move(categories, index, direction);
     if (ordered === categories) return;
-    await run(() => api("/tag-admin/categories/reorder", {
-      method: "POST",
-      body: JSON.stringify({ ordered_ids: ordered.map((item) => item.id) }),
-    }));
+    await run(() => tagsRepository.reorderCategories(
+      ordered.map((item) => item.id),
+    ));
   }
 
   if (loading) {
@@ -149,30 +145,24 @@ function CategoryCard({ category, saving, canMoveUp, canMoveDown, onMoveUp, onMo
   useEffect(() => setName(category.name), [category.name]);
 
   function update(changes) {
-    return run(() => api(`/tag-admin/categories/${category.id}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    }));
+    return run(() => tagsRepository.updateCategory(category.id, changes));
   }
 
   async function addTag(event) {
     event.preventDefault();
     const tagName = newTagName.trim();
     if (!tagName) return;
-    await run(() => api(`/tag-admin/categories/${category.id}/tags`, {
-      method: "POST",
-      body: JSON.stringify({ name: tagName }),
-    }));
+    await run(() => tagsRepository.createTag(category.id, { name: tagName }));
     setNewTagName("");
   }
 
   async function reorderTag(index, direction) {
     const ordered = move(category.tags, index, direction);
     if (ordered === category.tags) return;
-    await run(() => api(`/tag-admin/categories/${category.id}/tags/reorder`, {
-      method: "POST",
-      body: JSON.stringify({ ordered_ids: ordered.map((item) => item.id) }),
-    }));
+    await run(() => tagsRepository.reorderTags(
+      category.id,
+      ordered.map((item) => item.id),
+    ));
   }
 
   return (
@@ -241,10 +231,7 @@ function TagRow({ tag, saving, canMoveUp, canMoveDown, onMoveUp, onMoveDown, run
   useEffect(() => setName(tag.name), [tag.name]);
 
   function update(changes) {
-    return run(() => api(`/tag-admin/tags/${tag.id}`, {
-      method: "PATCH",
-      body: JSON.stringify(changes),
-    }));
+    return run(() => tagsRepository.updateTag(tag.id, changes));
   }
 
   return (

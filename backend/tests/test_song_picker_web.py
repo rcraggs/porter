@@ -58,14 +58,14 @@ def test_get_songs_returns_newest_first(client, test_database):
         db.add_all([first, second])
         db.commit()
 
-    response = client.get("/songs")
+    response = client.get("/api/songs")
 
     assert response.status_code == 200
     assert [song["title"] for song in response.json()] == ["Newer", "Older"]
 
 
 def test_create_song_from_sample_uses_filename_stem(client, sample_id):
-    response = client.post(f"/songs/from-sample/{sample_id}")
+    response = client.post(f"/api/songs/from-sample/{sample_id}")
 
     assert response.status_code == 200
     body = response.json()
@@ -73,19 +73,19 @@ def test_create_song_from_sample_uses_filename_stem(client, sample_id):
     assert body["song"]["title"] == "late-night-guitar"
     assert body["song"]["tags"] == []
 
-    samples = client.get("/samples").json()
+    samples = client.get("/api/samples").json()
     assert samples[0]["song"]["id"] == body["song"]["id"]
 
 
 def test_create_song_from_unknown_sample_returns_404(client):
-    response = client.post("/songs/from-sample/999")
+    response = client.post("/api/songs/from-sample/999")
     assert response.status_code == 404
 
 
 def test_cannot_create_second_song_for_assigned_sample(client, sample_id):
-    first = client.post(f"/songs/from-sample/{sample_id}")
+    first = client.post(f"/api/songs/from-sample/{sample_id}")
     assert first.status_code == 200
 
-    second = client.post(f"/songs/from-sample/{sample_id}")
+    second = client.post(f"/api/songs/from-sample/{sample_id}")
     assert second.status_code == 409
     assert second.json()["detail"] == "Sample already belongs to a song"

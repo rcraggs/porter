@@ -85,7 +85,7 @@ def test_get_song_returns_metadata_tags_and_only_its_samples(
         db.commit()
         first_song_id = first_song.id
 
-    response = client.get(f"/songs/{first_song_id}")
+    response = client.get(f"/api/songs/{first_song_id}")
     assert response.status_code == 200
     body = response.json()
     assert body["song"]["title"] == "First"
@@ -96,6 +96,6 @@ def test_get_song_returns_metadata_tags_and_only_its_samples(
 
 
 def test_get_unknown_song_returns_404(client):
-    response = client.get("/songs/999")
+    response = client.get("/api/songs/999")
     assert response.status_code == 404
     assert response.json()["detail"] == "Song not found"

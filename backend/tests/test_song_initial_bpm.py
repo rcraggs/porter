@@ -54,7 +54,7 @@ def test_song_from_one_sample_inherits_rounded_bpm(client, test_database):
         db.commit()
         sample_id = sample.id
 
-    response = client.post(f"/songs/from-sample/{sample_id}")
+    response = client.post(f"/api/songs/from-sample/{sample_id}")
 
     assert response.status_code == 200
     assert response.json()["song"]["bpm"] == 120
@@ -67,7 +67,7 @@ def test_song_from_one_sample_without_bpm_has_no_bpm(client, test_database):
         db.commit()
         sample_id = sample.id
 
-    response = client.post(f"/songs/from-sample/{sample_id}")
+    response = client.post(f"/api/songs/from-sample/{sample_id}")
 
     assert response.status_code == 200
     assert response.json()["song"]["bpm"] is None
@@ -90,7 +90,7 @@ def test_song_from_multiple_samples_uses_one_sample_with_bpm(
     monkeypatch.setattr(web, "choice", lambda samples: samples[0])
 
     response = client.post(
-        "/songs/from-samples",
+        "/api/songs/from-samples",
         json={"sample_ids": ids},
     )
 
@@ -110,7 +110,7 @@ def test_song_from_multiple_samples_without_any_bpm_has_no_bpm(
         ids = [first.id, second.id]
 
     response = client.post(
-        "/songs/from-samples",
+        "/api/songs/from-samples",
         json={"sample_ids": ids},
     )
 

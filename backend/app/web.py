@@ -8,7 +8,7 @@ from threading import Lock, Thread
 from pathlib import Path
 from random import choice
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import APIRouter, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
@@ -31,10 +31,11 @@ from app.preview import PreviewRangeError, validate_preview_range
 
 
 app = FastAPI(title="Music Samples")
+api_router = APIRouter(prefix="/api")
 app.include_router(tag_admin_router)
 
 
-@app.get("/health")
+@api_router.get("/health")
 def health() -> dict:
     """Return the active config, database and migration diagnostics."""
     return collect_diagnostics(validate=False)
@@ -82,7 +83,7 @@ def _run_ingest_job() -> None:
             )
 
 
-@app.post("/ingest", status_code=202)
+@api_router.post("/ingest", status_code=202)
 def start_ingest() -> dict:
     with _ingest_lock:
         if _ingest_state["status"] == "running":
@@ -107,7 +108,7 @@ def start_ingest() -> dict:
     return response
 
 
-@app.get("/ingest/status")
+@api_router.get("/ingest/status")
 def get_ingest_status() -> dict:
     return _ingest_snapshot()
 
@@ -221,9 +222,9 @@ def serialise_sample(db, sample: Sample) -> dict:
         "analysis_error": sample.analysis_error,
         "audio_version": sample.content_hash,
         "audio_url": (
-            f"/samples/{sample.id}/audio?v={sample.content_hash}"
+            f"/api/samples/{sample.id}/audio?v={sample.content_hash}"
             if sample.content_hash
-            else f"/samples/{sample.id}/audio"
+            else f"/api/samples/{sample.id}/audio"
         ),
     }
 
@@ -305,7 +306,7 @@ def _replace_tags(
         db.add(association(**values))
 
 
-@app.get("/tag-categories")
+@api_router.get("/tag-categories")
 def get_tag_categories() -> list[dict]:
     with SessionLocal() as db:
         categories = db.scalars(
@@ -337,7 +338,7 @@ def get_tag_categories() -> list[dict]:
         ]
 
 
-@app.put("/samples/{sample_id}/tags/{category_id}")
+@api_router.put("/samples/{sample_id}/tags/{category_id}")
 def update_sample_tags(
     sample_id: int,
     category_id: int,
@@ -364,7 +365,7 @@ def update_sample_tags(
         }
 
 
-@app.put("/songs/{song_id}/tags/{category_id}")
+@api_router.put("/songs/{song_id}/tags/{category_id}")
 def update_song_tags(
     song_id: int,
     category_id: int,
@@ -388,7 +389,7 @@ def update_song_tags(
         db.refresh(song)
         return serialise_song(db, song)
 
-@app.put("/samples/{sample_id}/preview")
+@api_router.put("/samples/{sample_id}/preview")
 def update_sample_preview(
     sample_id: int,
     update: SamplePreviewUpdate,
@@ -424,7 +425,7 @@ def update_sample_preview(
 
         return serialise_sample(db, sample)
 
-@app.patch("/samples/{sample_id}")
+@api_router.patch("/samples/{sample_id}")
 def update_sample(sample_id: int, update: SampleUpdate) -> dict:
     with SessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -515,7 +516,7 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         return serialise_sample(db, sample)
 
 
-@app.post("/samples/{sample_id}/duplicate")
+@api_router.post("/samples/{sample_id}/duplicate")
 def duplicate_sample(sample_id: int) -> dict:
     """Duplicate sample metadata while sharing the same audio file."""
 
@@ -575,7 +576,7 @@ def duplicate_sample(sample_id: int) -> dict:
         return serialise_sample(db, duplicate)
 
 
-@app.delete("/samples/{sample_id}")
+@api_router.delete("/samples/{sample_id}")
 def delete_sample(sample_id: int) -> dict:
     """Delete one sample and remove unreferenced audio from disk.
 
@@ -635,7 +636,7 @@ def delete_sample(sample_id: int) -> dict:
         }
 
 
-@app.patch("/samples/{sample_id}/song")
+@api_router.patch("/samples/{sample_id}/song")
 def assign_sample_to_song(sample_id: int, update: SampleSongUpdate) -> dict:
     with SessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -655,7 +656,7 @@ def assign_sample_to_song(sample_id: int, update: SampleSongUpdate) -> dict:
         }
 
 
-@app.post("/samples/{sample_id}/triage/unassigned")
+@api_router.post("/samples/{sample_id}/triage/unassigned")
 def triage_sample_unassigned(sample_id: int) -> dict:
     with SessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -669,7 +670,7 @@ def triage_sample_unassigned(sample_id: int) -> dict:
         return serialise_sample(db, sample)
 
 
-@app.post("/samples/{sample_id}/triage/inbox")
+@api_router.post("/samples/{sample_id}/triage/inbox")
 def return_sample_to_inbox(sample_id: int) -> dict:
     with SessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -682,7 +683,7 @@ def return_sample_to_inbox(sample_id: int) -> dict:
         return serialise_sample(db, sample)
 
 
-@app.patch("/songs/{song_id}")
+@api_router.patch("/songs/{song_id}")
 def update_song(song_id: int, update: SongUpdate) -> dict:
     with SessionLocal() as db:
         song = db.get(Song, song_id)
@@ -721,7 +722,7 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
         return serialise_song(db, song)
 
 
-@app.get("/songs")
+@api_router.get("/songs")
 def get_songs() -> list[dict]:
     with SessionLocal() as db:
         songs = db.scalars(
@@ -730,7 +731,7 @@ def get_songs() -> list[dict]:
         return [serialise_song(db, song) for song in songs]
 
 
-@app.get("/songs/{song_id}")
+@api_router.get("/songs/{song_id}")
 def get_song(song_id: int) -> dict:
     """Return one song and all samples currently assigned to it."""
 
@@ -1059,7 +1060,7 @@ def _score_candidate(
     return {"score": score, "score_reasons": reasons}
 
 
-@app.get("/songs/{song_id}/candidates")
+@api_router.get("/songs/{song_id}/candidates")
 def get_song_candidates(
     song_id: int,
     purpose: str | None = Query(default=None),
@@ -1118,7 +1119,7 @@ def get_song_candidates(
         }
 
 
-@app.post("/songs/from-sample/{sample_id}")
+@api_router.post("/songs/from-sample/{sample_id}")
 def create_song_from_sample(sample_id: int) -> dict:
     with SessionLocal() as db:
         sample = db.get(Sample, sample_id)
@@ -1149,7 +1150,7 @@ def create_song_from_sample(sample_id: int) -> dict:
         }
 
 
-@app.post("/songs/from-samples")
+@api_router.post("/songs/from-samples")
 def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
     unique_ids = list(dict.fromkeys(request.sample_ids))
     if len(unique_ids) < 2:
@@ -1200,7 +1201,7 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
         }
 
 
-@app.get("/samples")
+@api_router.get("/samples")
 def get_samples() -> list[dict]:
     with SessionLocal() as db:
         samples = db.scalars(
@@ -1212,7 +1213,7 @@ def get_samples() -> list[dict]:
         return [serialise_sample(db, sample) for sample in samples]
 
 
-@app.get("/samples/{sample_id}/audio")
+@api_router.get("/samples/{sample_id}/audio")
 def get_sample_audio(
     sample_id: int,
     range_header: str | None = Header(default=None, alias="Range"),
@@ -1269,3 +1270,5 @@ def get_sample_audio(
             "Content-Length": str(length),
         },
     )
+
+app.include_router(api_router)

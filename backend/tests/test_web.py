@@ -262,7 +262,7 @@ def test_full_audio_file(
     sample_id, audio_path = audio_sample
 
     response = client.get(
-        f"/samples/{sample_id}/audio"
+        f"/api/samples/{sample_id}/audio"
     )
 
     assert response.status_code == 200
@@ -280,7 +280,7 @@ def test_partial_audio_range(
     sample_id, _ = audio_sample
 
     response = client.get(
-        f"/samples/{sample_id}/audio",
+        f"/api/samples/{sample_id}/audio",
         headers={
             "Range": "bytes=5-9",
         },
@@ -302,7 +302,7 @@ def test_open_ended_range(
     sample_id, _ = audio_sample
 
     response = client.get(
-        f"/samples/{sample_id}/audio",
+        f"/api/samples/{sample_id}/audio",
         headers={
             "Range": "bytes=15-",
         },
@@ -322,7 +322,7 @@ def test_range_end_is_clamped_to_file_size(
     sample_id, _ = audio_sample
 
     response = client.get(
-        f"/samples/{sample_id}/audio",
+        f"/api/samples/{sample_id}/audio",
         headers={
             "Range": "bytes=15-999",
         },
@@ -339,7 +339,7 @@ def test_unknown_audio_sample_returns_404(
     client,
 ):
     response = client.get(
-        "/samples/999/audio"
+        "/api/samples/999/audio"
     )
 
     assert response.status_code == 404
@@ -376,7 +376,7 @@ def test_missing_audio_file_returns_404(
         sample_id = sample.id
 
     response = client.get(
-        f"/samples/{sample_id}/audio"
+        f"/api/samples/{sample_id}/audio"
     )
 
     assert response.status_code == 404
@@ -402,7 +402,7 @@ def test_invalid_ranges_return_416(
     sample_id, _ = audio_sample
 
     response = client.get(
-        f"/samples/{sample_id}/audio",
+        f"/api/samples/{sample_id}/audio",
         headers={
             "Range": range_header,
         },
@@ -418,7 +418,7 @@ def test_get_tag_categories(
     client,
     tag_data,
 ):
-    response = client.get("/tag-categories")
+    response = client.get("/api/tag-categories")
 
     assert response.status_code == 200
 
@@ -466,7 +466,7 @@ def test_tag_categories_exclude_inactive_categories(
     client,
     tag_data,
 ):
-    response = client.get("/tag-categories")
+    response = client.get("/api/tag-categories")
 
     assert response.status_code == 200
 
@@ -485,7 +485,7 @@ def test_tag_categories_exclude_inactive_tags(
     client,
     tag_data,
 ):
-    response = client.get("/tag-categories")
+    response = client.get("/api/tag-categories")
 
     assert response.status_code == 200
 
@@ -505,7 +505,7 @@ def test_tag_categories_are_returned_in_sort_order(
     client,
     tag_data,
 ):
-    response = client.get("/tag-categories")
+    response = client.get("/api/tag-categories")
 
     assert response.status_code == 200
 
@@ -522,7 +522,7 @@ def test_tags_are_returned_in_sort_order(
     client,
     tag_data,
 ):
-    response = client.get("/tag-categories")
+    response = client.get("/api/tag-categories")
 
     purpose = next(
         category
@@ -552,7 +552,7 @@ def test_update_sample_tags_multiple(
     TestSessionLocal, _ = test_database
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -601,7 +601,7 @@ def test_duplicate_tag_ids_are_removed(
     TestSessionLocal, _ = test_database
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -634,7 +634,7 @@ def test_update_single_category_with_one_tag(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -657,7 +657,7 @@ def test_single_category_rejects_multiple_tags(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -683,7 +683,7 @@ def test_single_category_selection_can_be_replaced(
     TestSessionLocal, _ = test_database
 
     first_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -695,7 +695,7 @@ def test_single_category_selection_can_be_replaced(
     assert first_response.status_code == 200
 
     second_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -732,7 +732,7 @@ def test_replacing_one_category_preserves_other_categories(
     TestSessionLocal, _ = test_database
 
     purpose_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -744,7 +744,7 @@ def test_replacing_one_category_preserves_other_categories(
     assert purpose_response.status_code == 200
 
     quality_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -756,7 +756,7 @@ def test_replacing_one_category_preserves_other_categories(
     assert quality_response.status_code == 200
 
     replace_quality_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -793,7 +793,7 @@ def test_sample_tags_can_be_cleared(
     TestSessionLocal, _ = test_database
 
     initial_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -806,7 +806,7 @@ def test_sample_tags_can_be_cleared(
     assert initial_response.status_code == 200
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [],
@@ -831,7 +831,7 @@ def test_update_tags_for_unknown_sample_returns_404(
     tag_data,
 ):
     response = client.put(
-        "/samples/999/tags/"
+        "/api/samples/999/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -854,7 +854,7 @@ def test_update_tags_for_unknown_category_returns_404(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/999",
+        f"/api/samples/{sample_id}/tags/999",
         json={
             "tag_ids": [
                 tag_data["verse_id"],
@@ -876,7 +876,7 @@ def test_update_tags_for_inactive_category_returns_404(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['inactive_category_id']}",
         json={
             "tag_ids": [
@@ -899,7 +899,7 @@ def test_update_tags_rejects_unknown_tag(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [999],
@@ -921,7 +921,7 @@ def test_update_tags_rejects_tag_from_wrong_category(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -949,7 +949,7 @@ def test_update_tags_rejects_inactive_tag(
     sample_id, _ = audio_sample
 
     response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -979,7 +979,7 @@ def test_failed_tag_update_preserves_existing_assignments(
     TestSessionLocal, _ = test_database
 
     initial_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -991,7 +991,7 @@ def test_failed_tag_update_preserves_existing_assignments(
     assert initial_response.status_code == 200
 
     failed_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [999],
@@ -1024,7 +1024,7 @@ def test_samples_include_empty_tags_list(
 ):
     sample_id, _ = audio_sample
 
-    response = client.get("/samples")
+    response = client.get("/api/samples")
 
     assert response.status_code == 200
 
@@ -1045,7 +1045,7 @@ def test_samples_include_selected_tags(
     sample_id, _ = audio_sample
 
     purpose_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['purpose_id']}",
         json={
             "tag_ids": [
@@ -1058,7 +1058,7 @@ def test_samples_include_selected_tags(
     assert purpose_response.status_code == 200
 
     quality_response = client.put(
-        f"/samples/{sample_id}/tags/"
+        f"/api/samples/{sample_id}/tags/"
         f"{tag_data['quality_id']}",
         json={
             "tag_ids": [
@@ -1069,7 +1069,7 @@ def test_samples_include_selected_tags(
 
     assert quality_response.status_code == 200
 
-    response = client.get("/samples")
+    response = client.get("/api/samples")
 
     assert response.status_code == 200
 
@@ -1115,7 +1115,7 @@ def test_update_sample_title_does_not_change_filename_or_path(
     TestSessionLocal, _ = test_database
 
     response = client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"title": "Quiet chorus idea"},
     )
 
@@ -1136,11 +1136,11 @@ def test_update_sample_title_does_not_change_filename_or_path(
 def test_sample_title_can_be_cleared(client, audio_sample):
     sample_id, _ = audio_sample
     client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"title": "Temporary title"},
     )
     response = client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"title": None},
     )
     assert response.status_code == 200
@@ -1149,7 +1149,7 @@ def test_sample_title_can_be_cleared(client, audio_sample):
 
 def test_update_unknown_sample_returns_404(client):
     response = client.patch(
-        "/samples/999",
+        "/api/samples/999",
         json={"title": "Missing"},
     )
     assert response.status_code == 404
@@ -1159,12 +1159,12 @@ def test_update_unknown_sample_returns_404(client):
 def test_samples_return_editable_title(client, audio_sample):
     sample_id, _ = audio_sample
     update_response = client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"title": "Verse sketch"},
     )
     assert update_response.status_code == 200
 
-    response = client.get("/samples")
+    response = client.get("/api/samples")
     assert response.status_code == 200
     sample = next(
         item for item in response.json()
@@ -1185,7 +1185,7 @@ def test_sample_bpm_can_be_overwritten(client, audio_sample, test_database):
         sample.bpm = 123.4
         db.commit()
 
-    response = client.patch(f"/samples/{sample_id}", json={"bpm": 120})
+    response = client.patch(f"/api/samples/{sample_id}", json={"bpm": 120})
     assert response.status_code == 200
     assert response.json()["bpm"] == 120
     with TestSessionLocal() as db:
@@ -1200,7 +1200,7 @@ def test_sample_bpm_can_be_cleared(client, audio_sample, test_database):
         sample.bpm = 120
         db.commit()
 
-    response = client.patch(f"/samples/{sample_id}", json={"bpm": None})
+    response = client.patch(f"/api/samples/{sample_id}", json={"bpm": None})
     assert response.status_code == 200
     assert response.json()["bpm"] is None
     with TestSessionLocal() as db:
@@ -1209,7 +1209,7 @@ def test_sample_bpm_can_be_cleared(client, audio_sample, test_database):
 
 def test_sample_bpm_rejects_value_outside_controlled_set(client, audio_sample):
     sample_id, _ = audio_sample
-    response = client.patch(f"/samples/{sample_id}", json={"bpm": 123})
+    response = client.patch(f"/api/samples/{sample_id}", json={"bpm": 123})
     assert response.status_code == 400
     assert response.json()["detail"].startswith("Sample BPM must be one of:")
 
@@ -1226,7 +1226,7 @@ def test_updating_sample_title_preserves_existing_bpm(
         sample.bpm = 130
         db.commit()
 
-    response = client.patch(f"/samples/{sample_id}", json={"title": "Renamed"})
+    response = client.patch(f"/api/samples/{sample_id}", json={"title": "Renamed"})
     assert response.status_code == 200
     assert response.json()["title"] == "Renamed"
     assert response.json()["bpm"] == 130
@@ -1239,7 +1239,7 @@ def test_sample_preview_range_can_be_saved(client, audio_sample, test_database):
     sample_id, _ = audio_sample
     TestSessionLocal, _ = test_database
     response = client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={
             "preview_start_seconds": 3.25,
             "preview_end_seconds": 14.75,
@@ -1257,11 +1257,11 @@ def test_sample_preview_range_can_be_saved(client, audio_sample, test_database):
 def test_sample_preview_range_can_be_reset(client, audio_sample):
     sample_id, _ = audio_sample
     client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"preview_start_seconds": 3.0, "preview_end_seconds": 10.0},
     )
     response = client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"preview_start_seconds": None, "preview_end_seconds": None},
     )
     assert response.status_code == 200
@@ -1283,7 +1283,7 @@ def test_sample_preview_range_rejects_invalid_values(
 ):
     sample_id, _ = audio_sample
     response = client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={
             "preview_start_seconds": start,
             "preview_end_seconds": end,
@@ -1296,10 +1296,10 @@ def test_sample_preview_range_rejects_invalid_values(
 def test_samples_return_preview_range(client, audio_sample):
     sample_id, _ = audio_sample
     client.patch(
-        f"/samples/{sample_id}",
+        f"/api/samples/{sample_id}",
         json={"preview_start_seconds": 2.0, "preview_end_seconds": 8.0},
     )
-    response = client.get("/samples")
+    response = client.get("/api/samples")
     sample = next(item for item in response.json() if item["id"] == sample_id)
     assert sample["preview_start_seconds"] == 2.0
     assert sample["preview_end_seconds"] == 8.0

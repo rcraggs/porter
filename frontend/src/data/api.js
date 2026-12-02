@@ -79,6 +79,6 @@ export function withQuery(path, values = {}) {
 }
 
 export async function checkServerHealth({ signal } = {}) {
-  const response = await request("/health", { signal });
+  const response = await request("/api/health", { signal });
   return response?.status === "ok";
 }

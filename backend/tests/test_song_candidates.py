@@ -64,7 +64,7 @@ def test_candidates_exclude_current_song_and_include_other_samples(
         current_song_id = current_song.id
 
     response = client.get(
-        f"/songs/{current_song_id}/candidates"
+        f"/api/songs/{current_song_id}/candidates"
     )
 
     assert response.status_code == 200
@@ -76,6 +76,6 @@ def test_candidates_exclude_current_song_and_include_other_samples(
 
 
 def test_candidates_for_unknown_song_return_404(client):
-    response = client.get("/songs/999/candidates")
+    response = client.get("/api/songs/999/candidates")
     assert response.status_code == 404
     assert response.json()["detail"] == "Song not found"

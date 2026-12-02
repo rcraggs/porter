@@ -30,8 +30,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("offline audio availability", () => {
   it("returns sample IDs from versioned managed audio cache keys", async () => {
-    await cache.put("/samples/12/audio?v=hash-12", new Response("audio"));
-    await cache.put("/samples/34/audio?v=hash-34", new Response("audio"));
+    await cache.put("/api/samples/12/audio?v=hash-12", new Response("audio"));
+    await cache.put("/api/samples/34/audio?v=hash-34", new Response("audio"));
     await cache.put("/unrelated", new Response("other"));
 
     const ids = await readCachedAudioSampleIds();
@@ -47,7 +47,7 @@ describe("offline audio availability", () => {
     await expect(isSampleAudioCached(versionA)).resolves.toBe(false);
 
     await cache.put(
-      "/samples/12/audio?v=hash-a",
+      "/api/samples/12/audio?v=hash-a",
       new Response("audio-a"),
     );
 

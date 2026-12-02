@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database import SessionLocal
 from app.models import SampleTag, SongTag, Tag, TagCategory
 
-router = APIRouter(prefix="/tag-admin", tags=["tag administration"])
+router = APIRouter(prefix="/api/tag-admin", tags=["tag administration"])
 
 
 class CategoryCreate(BaseModel):

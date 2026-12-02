@@ -1,8 +1,8 @@
 import { readLibrarySnapshot, getMetadata, setMetadata } from "./db";
 import { samplesRepository } from "./samplesRepository";
 
-export const AUDIO_CACHE_NAME = "song-ideas-audio-v2";
-const OBSOLETE_AUDIO_CACHE_NAMES = ["song-ideas-audio-v1"];
+export const AUDIO_CACHE_NAME = "song-ideas-audio-v3";
+const OBSOLETE_AUDIO_CACHE_NAMES = ["song-ideas-audio-v1", "song-ideas-audio-v2"];
 export const AUDIO_SYNC_METADATA_KEY = "audioSyncStatus";
 const EXCLUDED_SONG_STATUSES = new Set(["finished", "recorded", "abandoned"]);
 
@@ -40,7 +40,7 @@ function audioRequest(sample) {
 }
 
 function sampleIdFromAudioUrl(url) {
-  const match = new URL(url, window.location.origin).pathname.match(/^\/samples\/(\d+)\/audio$/);
+  const match = new URL(url, window.location.origin).pathname.match(/^\/api\/samples\/(\d+)\/audio$/);
   return match ? Number(match[1]) : null;
 }
 

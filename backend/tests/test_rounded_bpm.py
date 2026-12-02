@@ -57,7 +57,7 @@ def test_song_bpm_accepts_controlled_value(client, test_database):
         db.commit()
         song_id = song.id
 
-    response = client.patch(f"/songs/{song_id}", json={"bpm": 120})
+    response = client.patch(f"/api/songs/{song_id}", json={"bpm": 120})
     assert response.status_code == 200
     assert response.json()["bpm"] == 120
 
@@ -70,7 +70,7 @@ def test_song_bpm_can_be_cleared(client, test_database):
         db.commit()
         song_id = song.id
 
-    response = client.patch(f"/songs/{song_id}", json={"bpm": None})
+    response = client.patch(f"/api/songs/{song_id}", json={"bpm": None})
     assert response.status_code == 200
     assert response.json()["bpm"] is None
 
@@ -83,7 +83,7 @@ def test_song_bpm_rejects_non_controlled_value(client, test_database):
         db.commit()
         song_id = song.id
 
-    response = client.patch(f"/songs/{song_id}", json={"bpm": 123})
+    response = client.patch(f"/api/songs/{song_id}", json={"bpm": 123})
     assert response.status_code == 400
     assert response.json()["detail"].startswith("Song BPM must be one of:")
 
@@ -112,7 +112,7 @@ def test_scoring_uses_rounded_sample_bpm_and_half_time(
         db.commit()
         song_id = song.id
 
-    response = client.get(f"/songs/{song_id}/candidates")
+    response = client.get(f"/api/songs/{song_id}/candidates")
     assert response.status_code == 200
     candidate = response.json()["samples"][0]
     bpm_reason = next(

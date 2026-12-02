@@ -2,22 +2,22 @@ import { request, withQuery } from "./api";
 
 export const songsRepository = {
   list({ signal } = {}) {
-    return request("/songs", { signal });
+    return request("/api/songs", { signal });
   },
 
   get(songId, { signal } = {}) {
-    return request(`/songs/${songId}`, { signal });
+    return request(`/api/songs/${songId}`, { signal });
   },
 
   candidates(songId, { purpose = null, signal } = {}) {
     return request(
-      withQuery(`/songs/${songId}/candidates`, { purpose }),
+      withQuery(`/api/songs/${songId}/candidates`, { purpose }),
       { signal },
     );
   },
 
   update(songId, changes, { signal } = {}) {
-    return request(`/songs/${songId}`, {
+    return request(`/api/songs/${songId}`, {
       method: "PATCH",
       body: changes,
       signal,
@@ -25,7 +25,7 @@ export const songsRepository = {
   },
 
   updateTags(songId, categoryId, tagIds, { signal } = {}) {
-    return request(`/songs/${songId}/tags/${categoryId}`, {
+    return request(`/api/songs/${songId}/tags/${categoryId}`, {
       method: "PUT",
       body: { tag_ids: tagIds },
       signal,
@@ -33,14 +33,14 @@ export const songsRepository = {
   },
 
   createFromSample(sampleId, { signal } = {}) {
-    return request(`/songs/from-sample/${sampleId}`, {
+    return request(`/api/songs/from-sample/${sampleId}`, {
       method: "POST",
       signal,
     });
   },
 
   createFromSamples(sampleIds, { signal } = {}) {
-    return request("/songs/from-samples", {
+    return request("/api/songs/from-samples", {
       method: "POST",
       body: { sample_ids: sampleIds },
       signal,

@@ -108,7 +108,7 @@ def test_duplicate_copies_metadata_tags_and_song_without_copying_file(
     populated_sample,
 ):
     response = client.post(
-        f"/samples/{populated_sample['sample_id']}/duplicate"
+        f"/api/samples/{populated_sample['sample_id']}/duplicate"
     )
 
     assert response.status_code == 200
@@ -139,17 +139,17 @@ def test_deleting_one_of_two_references_keeps_audio_file(
     populated_sample,
 ):
     duplicate = client.post(
-        f"/samples/{populated_sample['sample_id']}/duplicate"
+        f"/api/samples/{populated_sample['sample_id']}/duplicate"
     ).json()
 
     response = client.delete(
-        f"/samples/{populated_sample['sample_id']}"
+        f"/api/samples/{populated_sample['sample_id']}"
     )
 
     assert response.status_code == 200
     assert response.json()["file_deleted"] is False
     assert populated_sample["path"].is_file()
-    assert client.get(f"/samples/{duplicate['id']}/audio").status_code == 200
+    assert client.get(f"/api/samples/{duplicate['id']}/audio").status_code == 200
 
 
 def test_deleting_final_reference_removes_file_but_retains_hash(
@@ -159,7 +159,7 @@ def test_deleting_final_reference_removes_file_but_retains_hash(
     monkeypatch,
 ):
     response = client.delete(
-        f"/samples/{populated_sample['sample_id']}"
+        f"/api/samples/{populated_sample['sample_id']}"
     )
 
     assert response.status_code == 200
@@ -188,5 +188,5 @@ def test_deleting_final_reference_removes_file_but_retains_hash(
 
 
 def test_duplicate_and_delete_unknown_sample_return_404(client):
-    assert client.post("/samples/999/duplicate").status_code == 404
-    assert client.delete("/samples/999").status_code == 404
+    assert client.post("/api/samples/999/duplicate").status_code == 404
+    assert client.delete("/api/samples/999").status_code == 404

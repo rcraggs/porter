@@ -27,30 +27,30 @@ def client(monkeypatch, test_database):
 
 def test_create_rename_retire_and_reactivate_tag(client):
     api, _ = client
-    response = api.post("/tag-admin/categories", json={"name": "Mood"})
+    response = api.post("/api/tag-admin/categories", json={"name": "Mood"})
     assert response.status_code == 201
     category_id = response.json()["id"]
 
     response = api.post(
-        f"/tag-admin/categories/{category_id}/tags",
+        f"/api/tag-admin/categories/{category_id}/tags",
         json={"name": "Reflective"},
     )
     assert response.status_code == 201
     tag_id = response.json()["id"]
 
-    assert api.patch(f"/tag-admin/tags/{tag_id}", json={"name": "Thoughtful"}).status_code == 200
-    assert api.patch(f"/tag-admin/tags/{tag_id}", json={"active": False}).status_code == 200
-    data = api.get("/tag-admin/categories").json()
+    assert api.patch(f"/api/tag-admin/tags/{tag_id}", json={"name": "Thoughtful"}).status_code == 200
+    assert api.patch(f"/api/tag-admin/tags/{tag_id}", json={"active": False}).status_code == 200
+    data = api.get("/api/tag-admin/categories").json()
     assert data[0]["tags"][0]["name"] == "Thoughtful"
     assert data[0]["tags"][0]["active"] is False
-    assert api.patch(f"/tag-admin/tags/{tag_id}", json={"active": True}).status_code == 200
+    assert api.patch(f"/api/tag-admin/tags/{tag_id}", json={"active": True}).status_code == 200
 
 
 def test_duplicate_tag_name_is_rejected(client):
     api, _ = client
-    category_id = api.post("/tag-admin/categories", json={"name": "Mood"}).json()["id"]
-    assert api.post(f"/tag-admin/categories/{category_id}/tags", json={"name": "Calm"}).status_code == 201
-    response = api.post(f"/tag-admin/categories/{category_id}/tags", json={"name": "Calm"})
+    category_id = api.post("/api/tag-admin/categories", json={"name": "Mood"}).json()["id"]
+    assert api.post(f"/api/tag-admin/categories/{category_id}/tags", json={"name": "Calm"}).status_code == 201
+    response = api.post(f"/api/tag-admin/categories/{category_id}/tags", json={"name": "Calm"})
     assert response.status_code == 409
 
 
@@ -67,7 +67,7 @@ def test_usage_counts_are_returned(client):
         db.add(SongTag(song_id=song.id, tag_id=tag.id))
         db.commit()
 
-    tag_data = api.get("/tag-admin/categories").json()[0]["tags"][0]
+    tag_data = api.get("/api/tag-admin/categories").json()[0]["tags"][0]
     assert tag_data["song_usage_count"] == 1
     assert tag_data["sample_usage_count"] == 0
 
@@ -91,7 +91,7 @@ def test_single_select_change_is_blocked_when_existing_assignments_conflict(clie
         category_id = category.id
 
     response = api.patch(
-        f"/tag-admin/categories/{category_id}",
+        f"/api/tag-admin/categories/{category_id}",
         json={"selection_mode": "single"},
     )
     assert response.status_code == 409

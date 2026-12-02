@@ -138,7 +138,7 @@ def test_bridge_request_gives_bridge_sample_configured_bonus(
     candidate_scoring,
 ):
     response = client.get(
-        f"/songs/{purpose_candidates}/candidates?purpose=Bridge"
+        f"/api/songs/{purpose_candidates}/candidates?purpose=Bridge"
     )
 
     assert response.status_code == 200
@@ -164,10 +164,10 @@ def test_requested_purpose_changes_relative_scores(
     candidate_scoring,
 ):
     bridge_response = client.get(
-        f"/songs/{purpose_candidates}/candidates?purpose=Bridge"
+        f"/api/songs/{purpose_candidates}/candidates?purpose=Bridge"
     )
     verse_response = client.get(
-        f"/songs/{purpose_candidates}/candidates?purpose=Verse"
+        f"/api/songs/{purpose_candidates}/candidates?purpose=Verse"
     )
 
     assert bridge_response.status_code == 200
@@ -197,7 +197,7 @@ def test_requested_purpose_does_not_filter_non_matching_samples(
     candidate_scoring,
 ):
     response = client.get(
-        f"/songs/{purpose_candidates}/candidates?purpose=Bridge"
+        f"/api/songs/{purpose_candidates}/candidates?purpose=Bridge"
     )
 
     assert response.status_code == 200

@@ -13,7 +13,7 @@ function taggedSample({ id, audioVersion = `hash-${id}`, sampleStatus, songStatu
     id,
     filename: `${id}.mp3`,
     audio_version: audioVersion,
-    audio_url: `/samples/${id}/audio?v=${audioVersion}`,
+    audio_url: `/api/samples/${id}/audio?v=${audioVersion}`,
     triaged_at: triagedAt,
     tags: sampleStatus
       ? [{ id: id * 10, category: "Sample Status", name: sampleStatus }]
@@ -117,7 +117,7 @@ describe("audio synchronisation", () => {
 
   it("replaces an old audio version when the same sample ID points to new content", async () => {
     await memoryCache.put(
-      "/samples/60/audio?v=old-hash",
+      "/api/samples/60/audio?v=old-hash",
       new Response("old-audio"),
     );
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (request) =>
@@ -132,14 +132,14 @@ describe("audio synchronisation", () => {
     });
 
     expect(result.state).toBe("ready");
-    expect(await memoryCache.match("/samples/60/audio?v=old-hash")).toBeUndefined();
-    expect(await memoryCache.match("/samples/60/audio?v=new-hash")).toBeDefined();
+    expect(await memoryCache.match("/api/samples/60/audio?v=old-hash")).toBeUndefined();
+    expect(await memoryCache.match("/api/samples/60/audio?v=new-hash")).toBeDefined();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("does not re-download the same sample ID with the same audio version", async () => {
     await memoryCache.put(
-      "/samples/60/audio?v=same-hash",
+      "/api/samples/60/audio?v=same-hash",
       new Response("current-audio"),
     );
     vi.stubGlobal("fetch", vi.fn());
@@ -152,7 +152,7 @@ describe("audio synchronisation", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("deletes the obsolete v1 cache", async () => {
+  it("deletes obsolete v1 and v2 caches", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (request) =>
       new Response(`audio-${request.url}`, { status: 200 }),
     ));
@@ -160,6 +160,7 @@ describe("audio synchronisation", () => {
     await syncOfflineAudio({ samples: [] });
 
     expect(caches.delete).toHaveBeenCalledWith("song-ideas-audio-v1");
+    expect(caches.delete).toHaveBeenCalledWith("song-ideas-audio-v2");
   });
 
   it("reports incomplete when a download fails", async () => {

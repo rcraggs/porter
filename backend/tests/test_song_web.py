@@ -73,7 +73,7 @@ def song_data(test_database):
 
 def test_update_song_title_notes_and_bpm(client, song_data):
     response = client.patch(
-        f"/songs/{song_data['song_id']}",
+        f"/api/songs/{song_data['song_id']}",
         json={"title": "Finished title", "notes": "Second verse quieter", "bpm": 110},
     )
     assert response.status_code == 200
@@ -87,11 +87,11 @@ def test_update_song_title_notes_and_bpm(client, song_data):
 
 def test_song_update_can_clear_notes_and_bpm(client, song_data):
     client.patch(
-        f"/songs/{song_data['song_id']}",
+        f"/api/songs/{song_data['song_id']}",
         json={"notes": "Temporary", "bpm": 90},
     )
     response = client.patch(
-        f"/songs/{song_data['song_id']}",
+        f"/api/songs/{song_data['song_id']}",
         json={"notes": None, "bpm": None},
     )
     assert response.status_code == 200
@@ -101,13 +101,13 @@ def test_song_update_can_clear_notes_and_bpm(client, song_data):
 
 @pytest.mark.parametrize("payload", [{"title": ""}, {"title": "   "}, {"title": None}])
 def test_song_title_cannot_be_empty(client, song_data, payload):
-    response = client.patch(f"/songs/{song_data['song_id']}", json=payload)
+    response = client.patch(f"/api/songs/{song_data['song_id']}", json=payload)
     assert response.status_code == 400
 
 
 def test_song_bpm_rejects_value_outside_controlled_set(client, song_data):
     response = client.patch(
-        f"/songs/{song_data['song_id']}",
+        f"/api/songs/{song_data['song_id']}",
         json={"bpm": 112},
     )
     assert response.status_code == 400
@@ -118,7 +118,7 @@ def test_song_bpm_rejects_value_outside_controlled_set(client, song_data):
 
 def test_song_tags_allow_multiple_values(client, song_data):
     response = client.put(
-        f"/songs/{song_data['song_id']}/tags/{song_data['purpose_id']}",
+        f"/api/songs/{song_data['song_id']}/tags/{song_data['purpose_id']}",
         json={"tag_ids": [song_data["verse_id"], song_data["chorus_id"]]},
     )
     assert response.status_code == 200
@@ -127,7 +127,7 @@ def test_song_tags_allow_multiple_values(client, song_data):
 
 def test_status_rejects_multiple_values(client, song_data):
     response = client.put(
-        f"/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
+        f"/api/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
         json={"tag_ids": [song_data["current_id"], song_data["finished_id"]]},
     )
     assert response.status_code == 422
@@ -137,7 +137,7 @@ def test_status_selection_replaces_previous_value(client, song_data, test_databa
     Session, _ = test_database
     for tag_id in [song_data["current_id"], song_data["finished_id"]]:
         response = client.put(
-            f"/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
+            f"/api/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
             json={"tag_ids": [tag_id]},
         )
         assert response.status_code == 200
@@ -162,14 +162,14 @@ def test_samples_return_full_song_metadata(client, song_data, test_database):
         db.add(sample)
         db.commit()
     client.patch(
-        f"/songs/{song_data['song_id']}",
+        f"/api/songs/{song_data['song_id']}",
         json={"notes": "Notes", "bpm": 100},
     )
     client.put(
-        f"/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
+        f"/api/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
         json={"tag_ids": [song_data["current_id"]]},
     )
-    response = client.get("/samples")
+    response = client.get("/api/samples")
     assert response.status_code == 200
     song = response.json()[0]["song"]
     assert song["notes"] == "Notes"
