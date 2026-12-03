@@ -75,13 +75,7 @@ export default function SamplesPage() {
   const [error, setError] = useState(null);
   const [movingSampleId, setMovingSampleId] = useState(null);
   const [stopPreviewPlaybackToken, setStopPreviewPlaybackToken] = useState(0);
-  const player = useSamplePlayer({
-    ensureAudioAvailable,
-    onError: setError,
-    beforePlay: () => {
-      setStopPreviewPlaybackToken((current) => current + 1);
-    },
-  });
+  const player = useSamplePlayer();
   const [selectedSampleId, setSelectedSampleId] = useState(null);
   const [selectedSongId, setSelectedSongId] = useState(null);
   const [savingSample, setSavingSample] = useState(false);
@@ -500,9 +494,7 @@ export default function SamplesPage() {
     }
   }
 
-  function handlePreviewPlaybackStart() {
-    player.stop();
-  }
+  function handlePreviewPlaybackStart() {}
 
   async function handlePlay(sample) {
     await player.playOrToggle(sample);
@@ -606,7 +598,6 @@ export default function SamplesPage() {
               </Stack>
             </DndContext>
           )}
-          <audio ref={player.audioRef} {...player.audioProps} />
         </Stack>
       </Container>
 

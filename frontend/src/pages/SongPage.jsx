@@ -65,13 +65,7 @@ export default function SongPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState(null);
   const [stopPreviewPlaybackToken, setStopPreviewPlaybackToken] = useState(0);
-  const player = useSamplePlayer({
-    ensureAudioAvailable,
-    onError: setError,
-    beforePlay: () => {
-      setStopPreviewPlaybackToken((current) => current + 1);
-    },
-  });
+  const player = useSamplePlayer();
   const [controlsOpened, setControlsOpened] = useState(false);
   const [songEditorOpened, setSongEditorOpened] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
@@ -383,9 +377,7 @@ export default function SongPage() {
   useEffect(() => {
     if (suggestionsOpened) reloadCandidates();
   }, [requestedPurpose, matchTimeSignature]);
-    function handlePreviewPlaybackStart() {
-    player.stop();
-  }
+    function handlePreviewPlaybackStart() {}
 
   async function handlePlay(sample) {
     await player.playOrToggle(sample);
@@ -642,7 +634,6 @@ export default function SongPage() {
               />
             </Stack>
           )}
-          <audio ref={player.audioRef} {...player.audioProps} />
         </Stack>
       </Container>
 

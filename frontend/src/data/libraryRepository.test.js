@@ -95,7 +95,10 @@ describe("libraryRepository", () => {
   it("returns a cached song with only that song's cached samples and no candidates", async () => {
     await replaceLibrarySnapshot({ samples, songs, tagCategories });
     vi.spyOn(songsRepository, "get").mockRejectedValue(unavailable(502));
-    vi.spyOn(songsRepository, "candidates").mockRejectedValue(unavailable(502));
+    vi.spyOn(
+      songsRepository,
+      "possibleMatches",
+    ).mockRejectedValue(unavailable(502));
     vi.spyOn(songsRepository, "list").mockRejectedValue(unavailable(502));
     vi.spyOn(tagsRepository, "listActive").mockRejectedValue(unavailable(502));
 
@@ -111,7 +114,10 @@ describe("libraryRepository", () => {
   it("returns 404 when a requested song is not present in the offline cache", async () => {
     await replaceLibrarySnapshot({ samples, songs, tagCategories });
     vi.spyOn(songsRepository, "get").mockRejectedValue(unavailable(502));
-    vi.spyOn(songsRepository, "candidates").mockRejectedValue(unavailable(502));
+    vi.spyOn(
+      songsRepository,
+      "possibleMatches",
+    ).mockRejectedValue(unavailable(502));
     vi.spyOn(songsRepository, "list").mockRejectedValue(unavailable(502));
     vi.spyOn(tagsRepository, "listActive").mockRejectedValue(unavailable(502));
 

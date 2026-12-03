@@ -7,13 +7,15 @@ import SongPage from "./pages/SongPage";
 import TagsPage from "./pages/TagsPage";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
 import { AudioSyncProvider } from "./context/AudioSyncContext";
+import { AudioPlayerProvider } from "./audio/useSamplePlayer";
 
 export default function App() {
   return (
     <ServerStatusProvider>
       <StorageStatusProvider>
         <AudioSyncProvider>
-          <SampleFilterProvider>
+          <AudioPlayerProvider>
+            <SampleFilterProvider>
             <PwaUpdatePrompt />
             <Routes>
               <Route path="/" element={<SamplesPage />} />
@@ -22,6 +24,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </SampleFilterProvider>
+          </AudioPlayerProvider>
         </AudioSyncProvider>
       </StorageStatusProvider>
     </ServerStatusProvider>
