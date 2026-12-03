@@ -51,6 +51,10 @@ export default function SongPage() {
   const [song, setSong] = useState(null);
   const [samples, setSamples] = useState([]);
   const [candidateSamples, setCandidateSamples] = useState([]);
+  const [possibleMatchSamples, setPossibleMatchSamples] = useState([]);
+  const [possibleMatchesOpened, setPossibleMatchesOpened] = useState(false);
+  const [suggestionsOpened, setSuggestionsOpened] = useState(false);
+  const [matchTimeSignature, setMatchTimeSignature] = useState(true);
   const [songs, setSongs] = useState([]);
   const [selectedSampleId, setSelectedSampleId] = useState(null);
   const [savingSample, setSavingSample] = useState(false);
@@ -94,7 +98,8 @@ export default function SongPage() {
         });
         setSong(data.song);
         setSamples(data.samples);
-        setCandidateSamples(data.candidateSamples);
+        setCandidateSamples([]);
+        setPossibleMatchSamples(data.possibleMatchSamples ?? []);
         setTagCategories(data.tagCategories);
         setSongs(data.songs);
       } catch (err) {
@@ -108,7 +113,7 @@ export default function SongPage() {
     }
     loadPageData();
     return () => controller.abort();
-  }, [songId, requestedPurpose]);
+  }, [songId]);
 
   const visibleSongSamples = useMemo(
     () => (
@@ -125,8 +130,8 @@ export default function SongPage() {
   );
 
   const allVisibleSamples = useMemo(
-    () => [...samples, ...candidateSamples],
-    [candidateSamples, samples]
+    () => [...samples, ...candidateSamples, ...possibleMatchSamples],
+    [candidateSamples, possibleMatchSamples, samples]
   );
 
   const selectedSample = allVisibleSamples.find(
@@ -175,14 +180,15 @@ export default function SongPage() {
     }
   }
 
-  async function refreshSongSamplesAndCandidates() {
-    const [detail, candidates] = await Promise.all([
+  async function refreshSongData() {
+    const [detail, matches] = await Promise.all([
       songsRepository.get(songId),
-      songsRepository.candidates(songId, { purpose: requestedPurpose }),
+      songsRepository.possibleMatches(songId),
     ]);
     setSong(detail.song);
     setSamples(detail.samples);
-    setCandidateSamples(candidates.samples);
+    setPossibleMatchSamples(matches.samples);
+    if (suggestionsOpened) await reloadCandidates();
   }
 
   async function duplicateSample(sample) {
@@ -190,7 +196,7 @@ export default function SongPage() {
     setError(null);
     try {
       const duplicate = await samplesRepository.duplicate(sample.id);
-      await refreshSongSamplesAndCandidates();
+      await refreshSongData();
       setSelectedSampleId(duplicate.id);
       return duplicate;
     } catch (err) {
@@ -210,7 +216,7 @@ export default function SongPage() {
       if (player.playingSampleId === sample.id) {
         player.stop();
       }
-      await refreshSongSamplesAndCandidates();
+      await refreshSongData();
       return result;
     } catch (err) {
       setError(err.message);
@@ -225,7 +231,7 @@ export default function SongPage() {
     setError(null);
     try {
       await samplesRepository.updateTags(sampleId, categoryId, tagIds);
-      await refreshSongSamplesAndCandidates();
+      await refreshSongData();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -238,7 +244,7 @@ export default function SongPage() {
     setError(null);
     try {
       await samplesRepository.assignToSong(sampleId, targetSong?.id ?? null);
-      await refreshSongSamplesAndCandidates();
+      await refreshSongData();
       setSelectedSampleId(null);
     } catch (err) {
       setError(err.message);
@@ -253,7 +259,7 @@ export default function SongPage() {
     try {
       const result = await songsRepository.createFromSample(sample.id);
       setSongs((current) => [result.song, ...current]);
-      await refreshSongSamplesAndCandidates();
+      await refreshSongData();
       setSelectedSampleId(null);
     } catch (err) {
       setError(err.message);
@@ -296,10 +302,23 @@ export default function SongPage() {
   }
 
   async function reloadCandidates() {
-    const data = await songsRepository.candidates(songId, {
+    const data = await songsRepository.suggestions(songId, {
       purpose: requestedPurpose,
+      matchTimeSignature,
     });
     setCandidateSamples(data.samples);
+  }
+  async function openSuggestions() {
+    setSuggestionsOpened(true);
+    const data = await songsRepository.suggestions(songId, {
+      purpose: requestedPurpose,
+      matchTimeSignature,
+    });
+    setCandidateSamples(data.samples);
+  }
+  async function rejectPossibleMatch(sample) {
+    await songsRepository.rejectPossibleMatch(song.id, sample.id);
+    setPossibleMatchSamples((current) => current.filter((item) => item.id !== sample.id));
   }
 
   async function addSampleToSong(sample) {
@@ -315,6 +334,9 @@ export default function SongPage() {
       setCandidateSamples((current) =>
         current.filter((item) => item.id !== sample.id),
       );
+      setPossibleMatchSamples((current) =>
+        current.filter((item) => item.id !== sample.id),
+      );
       await reloadCandidates();
     } catch (err) {
       setError(err.message);
@@ -327,7 +349,10 @@ export default function SongPage() {
     }
   }
 
-  function handlePreviewPlaybackStart() {
+  useEffect(() => {
+    if (suggestionsOpened) reloadCandidates();
+  }, [requestedPurpose, matchTimeSignature]);
+    function handlePreviewPlaybackStart() {
     player.stop();
   }
 
@@ -492,46 +517,63 @@ export default function SongPage() {
               }
             />
           </Stack>
-          {serverAvailable && (
+          {possibleMatchSamples.length > 0 && (
+            <Stack gap="xs">
+              <Button variant="subtle" size="compact-sm" onClick={() => setPossibleMatchesOpened((value) => !value)}>
+                {possibleMatchSamples.length} other possible {possibleMatchSamples.length === 1 ? "match" : "matches"}
+              </Button>
+              {possibleMatchesOpened && (
+                <SampleList
+                  samples={possibleMatchSamples}
+                  onPlay={handlePlay}
+                  audioAvailable={audioAvailable}
+                  onOpen={(sample) => setSelectedSampleId(sample.id)}
+                  playingSampleId={player.playingSampleId}
+                  isPlaying={player.isPlaying}
+                  showRecommendationInfo
+                  onAddToSong={addSampleToSong}
+                  onRejectMatch={rejectPossibleMatch}
+                  addingSampleIds={addingSampleIds}
+                />
+              )}
+            </Stack>
+          )}
+          {serverAvailable && !suggestionsOpened && (
+            <Button variant="light" onClick={openSuggestions}>Find suggested samples</Button>
+          )}
+          {serverAvailable && suggestionsOpened && (
             <Stack gap="xs">
               <Group justify="space-between" align="center">
-                <Title order={2} size="h4">
-                  Candidate samples
-                </Title>
-                <Badge variant="light">
-                  {visibleCandidateSamples.length}
-                </Badge>
+                <Title order={2} size="h4">Suggested samples</Title>
+                <Badge variant="light">{visibleCandidateSamples.length}</Badge>
               </Group>
-
               <Select
                 label="Looking for:"
                 data={purposeOptions}
                 value={requestedPurpose ?? ""}
-                onChange={(value) =>
-                  setRequestedPurpose(value || null)
-                }
+                onChange={(value) => setRequestedPurpose(value || null)}
                 allowDeselect={false}
                 searchable
                 clearable={false}
               />
-
+              <Switch
+                label="Match time signature"
+                checked={matchTimeSignature}
+                onChange={(event) => setMatchTimeSignature(event.currentTarget.checked)}
+              />
               <SampleList
                 samples={visibleCandidateSamples}
                 onPlay={handlePlay}
                 audioAvailable={audioAvailable}
-                onOpen={serverAvailable ? (sample) => setSelectedSampleId(sample.id) : undefined}
+                onOpen={(sample) => setSelectedSampleId(sample.id)}
                 playingSampleId={player.playingSampleId}
                 isPlaying={player.isPlaying}
                 showStatusEmoji={showStatusIcons}
                 showStatusBackground={showStatusBackground}
                 showRecommendationInfo
-                              onAddToSong={serverAvailable ? addSampleToSong : undefined}
+                onAddToSong={addSampleToSong}
                 addingSampleIds={addingSampleIds}
-                emptyMessage={
-                  activeFilterCount > 0
-                    ? "No candidate samples match the current filters."
-                    : "No candidate samples are available."
-                }
+                emptyMessage="No suggested samples are available."
               />
             </Stack>
           )}

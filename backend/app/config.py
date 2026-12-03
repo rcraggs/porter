@@ -81,6 +81,18 @@ def _validate_config(config: dict) -> None:
         if value < 0:
             raise ValueError(f"candidate_scoring.{name} must not be negative")
 
+    membership = config.get("membership_matching")
+    if not isinstance(membership, dict):
+        raise ValueError("Missing [membership_matching] configuration section")
+    for name in (
+        "word_match_per_word", "word_match_max", "same_recording_session",
+        "same_recording_day", "bpm_compatible", "time_signature_compatible",
+        "minimum_score",
+    ):
+        value = membership.get(name)
+        if not isinstance(value, (int, float)) or value < 0:
+            raise ValueError(f"membership_matching.{name} must be a non-negative number")
+
     name_matching = config.get("candidate_name_matching")
     if not isinstance(name_matching, dict):
         raise ValueError("Missing [candidate_name_matching] configuration section")

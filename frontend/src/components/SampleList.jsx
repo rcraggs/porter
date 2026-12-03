@@ -12,6 +12,7 @@ export default function SampleList({
   showStatusBackground = true,
   showRecommendationInfo = false,
   onAddToSong = null,
+  onRejectMatch = null,
   addingSampleIds = null,
   renderSample = null,
   emptyMessage = "No samples to show.",
@@ -39,6 +40,7 @@ export default function SampleList({
                 : null
             }
             onAddToSong={onAddToSong}
+            onRejectMatch={onRejectMatch}
             addingToSong={addingSampleIds?.has(sample.id) ?? false}
           />
         );

@@ -9,11 +9,29 @@ export const songsRepository = {
     return request(`/api/songs/${songId}`, { signal });
   },
 
-  candidates(songId, { purpose = null, signal } = {}) {
+  suggestions(songId, { purpose = null, matchTimeSignature = true, signal } = {}) {
     return request(
-      withQuery(`/api/songs/${songId}/candidates`, { purpose }),
+      withQuery(`/api/songs/${songId}/suggestions`, {
+        purpose,
+        match_time_signature: matchTimeSignature,
+      }),
       { signal },
     );
+  },
+
+  possibleMatches(songId, { signal } = {}) {
+    return request(`/api/songs/${songId}/possible-matches`, { signal });
+  },
+
+  rejectPossibleMatch(songId, sampleId, { signal } = {}) {
+    return request(`/api/songs/${songId}/possible-matches/${sampleId}/reject`, {
+      method: "POST",
+      signal,
+    });
+  },
+
+  possibleSongs(sampleId, { signal } = {}) {
+    return request(`/api/samples/${sampleId}/possible-songs`, { signal });
   },
 
   update(songId, changes, { signal } = {}) {

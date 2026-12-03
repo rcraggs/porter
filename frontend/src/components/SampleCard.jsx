@@ -13,6 +13,7 @@ import {
   IconPlus,
   IconPlayerPause,
   IconPlayerPlay,
+  IconX,
 } from "@tabler/icons-react";
 import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
 import TagSummary from "./TagSummary";
@@ -41,6 +42,7 @@ export default function SampleCard({
   showStatusBackground = true,
   recommendation = null,
   onAddToSong = null,
+  onRejectMatch = null,
   addingToSong = false,
   audioAvailable = true,
 }) {
@@ -119,6 +121,15 @@ export default function SampleCard({
               title="Add to song"
             >
               <IconPlus size={18} stroke={2} aria-hidden="true" />
+            </ActionIcon>
+          )}
+
+          {onRejectMatch && (
+            <ActionIcon type="button" size={32} radius="xl" variant="subtle" color="red"
+              onClick={(event) => { event.stopPropagation(); onRejectMatch(sample); }}
+              onPointerDown={(event) => event.stopPropagation()}
+              aria-label={`Reject ${displayTitle} as a possible match`} title="Not this song">
+              <IconX size={18} stroke={2} aria-hidden="true" />
             </ActionIcon>
           )}
 

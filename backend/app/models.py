@@ -119,6 +119,36 @@ class SongTag(Base):
     )
 
 
+class SampleSongMatchRejection(Base):
+    """A persistent decision that a sample does not belong to a song."""
+
+    __tablename__ = "sample_song_match_rejections"
+    __table_args__ = (
+        UniqueConstraint(
+            "sample_id",
+            "song_id",
+            name="uq_sample_song_match_rejection",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sample_id: Mapped[int] = mapped_column(
+        ForeignKey("samples.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    song_id: Mapped[int] = mapped_column(
+        ForeignKey("songs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+
 class ProcessedAudioHash(Base):
     """Permanent ledger of audio content already processed by ingest."""
 

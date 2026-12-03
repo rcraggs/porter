@@ -105,9 +105,9 @@ export const libraryRepository = {
 
   async loadSong(songId, { purpose = null, signal } = {}) {
     try {
-      const [detail, candidates, tagCategories, songs] = await Promise.all([
+      const [detail, possibleMatches, tagCategories, songs] = await Promise.all([
         songsRepository.get(songId, { signal }),
-        songsRepository.candidates(songId, { purpose, signal }),
+        songsRepository.possibleMatches(songId, { signal }),
         tagsRepository.listActive({ signal }),
         songsRepository.list({ signal }),
       ]);
@@ -120,7 +120,8 @@ export const libraryRepository = {
       return {
         song: detail.song,
         samples: detail.samples,
-        candidateSamples: candidates.samples,
+        possibleMatchSamples: possibleMatches.samples,
+        candidateSamples: [],
         tagCategories,
         songs,
         source: "server",
@@ -136,6 +137,7 @@ export const libraryRepository = {
       }
       return {
         ...cached,
+        possibleMatchSamples: [],
         candidateSamples: [],
         source: "cache",
       };

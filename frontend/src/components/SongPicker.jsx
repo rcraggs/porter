@@ -8,7 +8,8 @@ import {
   Switch,
   Text,
 } from "@mantine/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { songsRepository } from "../data/songsRepository";
 
 const MAX_REMOVE_TITLE_LENGTH = 15;
 
@@ -40,19 +41,25 @@ export default function SongPicker({
   onLeaveUnassigned,
 }) {
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [possibleSongs, setPossibleSongs] = useState([]);
+  useEffect(() => {
+    if (!sample || sample.song) {
+      setPossibleSongs([]);
+      return;
+    }
+    const controller = new AbortController();
+    songsRepository.possibleSongs(sample.id, { signal: controller.signal })
+      .then((result) => setPossibleSongs(result.songs ?? []))
+      .catch((error) => {
+        if (error.name !== "AbortError") setPossibleSongs([]);
+      });
+    return () => controller.abort();
+  }, [sample?.id, sample?.song?.id]);
   const availableSongs = useMemo(
     () => [...songs].sort(newestFirst),
     [songs]
   );
-  const suggestedSongs = useMemo(() => {
-    const current = availableSongs
-      .filter((song) => songStatus(song) === "Current")
-      .sort(newestFirst);
-    const withoutStatus = availableSongs
-      .filter((song) => songStatus(song) === null)
-      .sort(newestFirst);
-    return [...current, ...withoutStatus].slice(0, 6);
-  }, [availableSongs]);
+  const suggestedSongs = possibleSongs;
   const selectableSongs = useMemo(() =>
     availableSongs.filter((song) => {
       const status = songStatus(song);

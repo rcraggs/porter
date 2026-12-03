@@ -5,14 +5,6 @@ library = "data/example/library"
 [database]
 url = "sqlite:///data/example/music_samples.db"
 
-[ai]
-url = "http://localhost:1234/v1"
-model = "qwen/qwen3.5-9b"
-provider = "openai-compatible"
-
-[reconciliation]
-temperature = 0.2
-
 [candidate_scoring]
 
 # BPM compatibility
@@ -46,17 +38,6 @@ shared_tag_max = 10
 pinned = 8
 unassigned = 25
 
-same_recording_session = 20
-same_recording_day = 8
-
-name_similarity_high = 25
-name_similarity_medium = 15
-name_similarity_low = 7
-
-name_similarity_high_threshold = 90
-name_similarity_medium_threshold = 75
-name_similarity_low_threshold = 60
-
 [candidate_name_matching]
 
 strip_terms = [
@@ -77,7 +58,10 @@ strip_terms = [
   "vocal",
   "alternative",
   "alt",
-  "other"
+  "other",
+  "the",
+  "full",
+  "a"
 ]
 
 strip_patterns = [
@@ -88,3 +72,12 @@ strip_patterns = [
   '\btake\s*\d+\b',
   '\b\d+\b',
 ]
+
+[membership_matching]
+word_match_per_word = 15
+word_match_max = 60
+same_recording_session = 30
+same_recording_day = 10
+bpm_compatible = 10
+time_signature_compatible = 5
+minimum_score = 20

@@ -20,6 +20,7 @@ from app.models import (
     ProcessedAudioHash,
     Sample,
     SampleTag,
+    SampleSongMatchRejection,
     Song,
     SongTag,
     Tag,
@@ -29,6 +30,8 @@ from app.workflow import run_ingest_workflow
 from app.tag_admin import router as tag_admin_router
 from app.preview import PreviewRangeError, validate_preview_range
 from app.paths import resolve_library_path
+from app.membership_matching import score_membership
+from app.creative_suggestions import time_signature_matches
 
 
 app = FastAPI(title="Music Samples")
@@ -769,6 +772,10 @@ def _candidate_scoring_config() -> dict:
 def _candidate_name_matching_config() -> dict:
     return load_config()["candidate_name_matching"]
 
+
+def _membership_matching_config() -> dict:
+    return load_config()["membership_matching"]
+
 def _tag_names(tags: list[dict], category: str) -> set[str]:
     return {
         tag["name"]
@@ -1033,48 +1040,17 @@ def _score_candidate(
         "detail": "Not assigned to a song" if unassigned_points else "Already assigned to another song",
     })
 
-    recording_reason = _recording_context_reason(
-        sample,
-        included_samples,
-        scoring,
-    )
-    score += recording_reason["points"]
-    reasons.append(recording_reason)
-
-    similarity, candidate_name, included_name = _best_name_similarity(
-        sample,
-        included_samples,
-        _candidate_name_matching_config(),
-    )
-    if similarity >= scoring["name_similarity_high_threshold"]:
-        similarity_points = scoring["name_similarity_high"]
-    elif similarity >= scoring["name_similarity_medium_threshold"]:
-        similarity_points = scoring["name_similarity_medium"]
-    elif similarity >= scoring["name_similarity_low_threshold"]:
-        similarity_points = scoring["name_similarity_low"]
-    else:
-        similarity_points = 0
-    score += similarity_points
-    reasons.append({
-        "label": "Name similarity",
-        "points": similarity_points,
-        "detail": (
-            f'“{candidate_name}” matches “{included_name}” '
-            f'({similarity}% after normalisation)'
-            if candidate_name and included_name
-            else "No usable name match"
-        ),
-    })
-
     return {"score": score, "score_reasons": reasons}
 
 
 @api_router.get("/songs/{song_id}/candidates")
+@api_router.get("/songs/{song_id}/suggestions")
 def get_song_candidates(
     song_id: int,
     purpose: str | None = Query(default=None),
+    match_time_signature: bool = Query(default=True),
 ) -> dict:
-    """Return samples that are not currently assigned to this song."""
+    """Return creatively useful samples ranked independently of membership."""
 
     with SessionLocal() as db:
         song = db.get(Song, song_id)
@@ -1093,14 +1069,16 @@ def get_song_candidates(
                 Sample.id.desc(),
             )
         ).all()
-
         song_tags = get_song_tags(db, song.id)
         included_samples = list(db.scalars(
             select(Sample).where(Sample.song_id == song_id)
         ).all())
         scored_candidates = []
-
         for sample in candidates:
+            if match_time_signature and not time_signature_matches(
+                song.time_signature, sample.time_signature
+            ):
+                continue
             sample_data = serialise_sample(db, sample)
             scoring = _score_candidate(
                 song,
@@ -1112,7 +1090,6 @@ def get_song_candidates(
             )
             sample_data.update(scoring)
             scored_candidates.append(sample_data)
-
         scored_candidates.sort(
             key=lambda item: (
                 -item["score"],
@@ -1120,12 +1097,114 @@ def get_song_candidates(
                 item["filename"].lower(),
             )
         )
-
         return {
             "song_id": song_id,
             "requested_purpose": purpose,
+            "match_time_signature": match_time_signature,
             "samples": scored_candidates,
         }
+
+
+def _possible_matches(db, song: Song) -> list[dict]:
+    included_samples = list(db.scalars(
+        select(Sample).where(Sample.song_id == song.id)
+    ).all())
+    rejected_sample_ids = set(db.scalars(
+        select(SampleSongMatchRejection.sample_id).where(
+            SampleSongMatchRejection.song_id == song.id
+        )
+    ).all())
+    candidates = list(db.scalars(
+        select(Sample)
+        .where(Sample.song_id.is_(None))
+        .order_by(Sample.created_at.desc(), Sample.id.desc())
+    ).all())
+    scoring = _membership_matching_config()
+    results = []
+    for sample in candidates:
+        if sample.id in rejected_sample_ids:
+            continue
+        match = score_membership(
+            song,
+            included_samples,
+            sample,
+            _candidate_name_matching_config(),
+            scoring,
+        )
+        if not match["eligible"] or match["score"] < scoring["minimum_score"]:
+            continue
+        sample_data = serialise_sample(db, sample)
+        sample_data.update(match)
+        results.append(sample_data)
+    results.sort(key=lambda item: (-item["score"], item["filename"].casefold()))
+    return results
+
+
+@api_router.get("/songs/{song_id}/possible-matches")
+def get_possible_song_matches(song_id: int) -> dict:
+    with SessionLocal() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            raise HTTPException(status_code=404, detail="Song not found")
+        return {"song_id": song_id, "samples": _possible_matches(db, song)}
+
+
+@api_router.post("/songs/{song_id}/possible-matches/{sample_id}/reject")
+def reject_possible_song_match(song_id: int, sample_id: int) -> dict:
+    with SessionLocal() as db:
+        if db.get(Song, song_id) is None:
+            raise HTTPException(status_code=404, detail="Song not found")
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        existing = db.scalar(
+            select(SampleSongMatchRejection).where(
+                SampleSongMatchRejection.song_id == song_id,
+                SampleSongMatchRejection.sample_id == sample_id,
+            )
+        )
+        if existing is None:
+            db.add(SampleSongMatchRejection(song_id=song_id, sample_id=sample_id))
+            db.commit()
+        return {"song_id": song_id, "sample_id": sample_id, "rejected": True}
+
+
+@api_router.get("/samples/{sample_id}/possible-songs")
+def get_possible_songs_for_sample(sample_id: int) -> dict:
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        if sample.song_id is not None:
+            return {"sample_id": sample_id, "songs": []}
+
+        rejected_song_ids = set(db.scalars(
+            select(SampleSongMatchRejection.song_id).where(
+                SampleSongMatchRejection.sample_id == sample_id
+            )
+        ).all())
+        scoring = _membership_matching_config()
+        results = []
+        for song in db.scalars(select(Song)).all():
+            if song.id in rejected_song_ids:
+                continue
+            included_samples = list(db.scalars(
+                select(Sample).where(Sample.song_id == song.id)
+            ).all())
+            match = score_membership(
+                song,
+                included_samples,
+                sample,
+                _candidate_name_matching_config(),
+                scoring,
+            )
+            if not match["eligible"] or match["score"] < scoring["minimum_score"]:
+                continue
+            song_data = serialise_song(db, song)
+            song_data.update(match)
+            results.append(song_data)
+        results.sort(key=lambda item: (-item["score"], item["title"].casefold()))
+        return {"sample_id": sample_id, "songs": results[:6]}
 
 
 @api_router.post("/songs/from-sample/{sample_id}")

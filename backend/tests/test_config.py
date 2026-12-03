@@ -53,6 +53,15 @@ name_similarity_low_threshold = 60
 [candidate_name_matching]
 strip_terms = ["chorus", "verse", "take"]
 strip_patterns = ['\bv\s*\d+\b', '\b\d+\b']
+
+[membership_matching]
+word_match_per_word = 15
+word_match_max = 60
+same_recording_session = 30
+same_recording_day = 10
+bpm_compatible = 10
+time_signature_compatible = 5
+minimum_score = 20
 """,
     )
 
@@ -114,6 +123,16 @@ name_similarity_low = 7
 name_similarity_high_threshold = 90
 name_similarity_medium_threshold = 75
 name_similarity_low_threshold = 60
+
+[membership_matching]
+word_match_per_word = 15
+word_match_max = 60
+same_recording_session = 30
+same_recording_day = 10
+bpm_compatible = 10
+time_signature_compatible = 5
+minimum_score = 20
+
 [candidate_name_matching]
 strip_terms = ["chorus", "verse", "take"]
 strip_patterns = ['\bv\s*\d+\b', '\b\d+\b']
