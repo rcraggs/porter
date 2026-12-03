@@ -5,8 +5,9 @@ import {
 } from "./confidenceColor";
 
 describe("beatConfidenceColor", () => {
-  it("uses normal colour for manual/inherited values", () => {
+  it("uses normal colour only for manual/inherited/confirmed values", () => {
     expect(beatConfidenceColor(null)).toBeUndefined();
+    expect(beatConfidenceColor(undefined)).toBeUndefined();
   });
 
   it("uses red below 1.5", () => {
@@ -19,43 +20,30 @@ describe("beatConfidenceColor", () => {
     expect(beatConfidenceColor(2.24)).toBe("orange.7");
   });
 
-  it("uses normal colour from 2.25", () => {
-    expect(beatConfidenceColor(2.25)).toBeUndefined();
-    expect(beatConfidenceColor(3.95)).toBeUndefined();
+  it("uses yellow from 2.25 for unconfirmed values", () => {
+    expect(beatConfidenceColor(2.25)).toBe("yellow.7");
+    expect(beatConfidenceColor(3.95)).toBe("yellow.7");
   });
 });
 
 describe("timeSignatureConfidenceColor", () => {
-  it("uses normal colour for manual/inherited values", () => {
-    expect(
-      timeSignatureConfidenceColor(null)
-    ).toBeUndefined();
+  it("uses normal colour only for manual/inherited/confirmed values", () => {
+    expect(timeSignatureConfidenceColor(null)).toBeUndefined();
+    expect(timeSignatureConfidenceColor(undefined)).toBeUndefined();
   });
 
   it("uses red below 0.10", () => {
     expect(timeSignatureConfidenceColor(0)).toBe("red.7");
-    expect(
-      timeSignatureConfidenceColor(0.09)
-    ).toBe("red.7");
+    expect(timeSignatureConfidenceColor(0.09)).toBe("red.7");
   });
 
   it("uses orange from 0.10 to below 0.25", () => {
-    expect(
-      timeSignatureConfidenceColor(0.10)
-    ).toBe("orange.7");
-
-    expect(
-      timeSignatureConfidenceColor(0.24)
-    ).toBe("orange.7");
+    expect(timeSignatureConfidenceColor(0.10)).toBe("orange.7");
+    expect(timeSignatureConfidenceColor(0.24)).toBe("orange.7");
   });
 
-  it("uses normal colour from 0.25", () => {
-    expect(
-      timeSignatureConfidenceColor(0.25)
-    ).toBeUndefined();
-
-    expect(
-      timeSignatureConfidenceColor(1)
-    ).toBeUndefined();
+  it("uses yellow from 0.25 for unconfirmed values", () => {
+    expect(timeSignatureConfidenceColor(0.25)).toBe("yellow.7");
+    expect(timeSignatureConfidenceColor(1)).toBe("yellow.7");
   });
 });

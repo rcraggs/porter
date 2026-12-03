@@ -6,14 +6,6 @@ function numericConfidence(confidence) {
   return Number.isFinite(value) ? value : null;
 }
 
-function numericConfidence(confidence) {
-  if (confidence == null) return null;
-
-  const value = Number(confidence);
-
-  return Number.isFinite(value) ? value : null;
-}
-
 export function beatConfidenceColor(confidence) {
   const value = numericConfidence(confidence);
 
