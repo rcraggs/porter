@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app.database as database
 import app.web as web
+import app.paths as paths
 from app.database import Base, get_existing_content_hashes
 from app.models import (
     ProcessedAudioHash,
@@ -23,6 +24,13 @@ from app.models import (
 
 @pytest.fixture
 def test_database(tmp_path, monkeypatch):
+    library = tmp_path / "library"
+    library.mkdir()
+    monkeypatch.setattr(
+        paths,
+        "load_config",
+        lambda: {"storage": {"library": str(library)}},
+    )
     engine = create_engine(
         f"sqlite:///{tmp_path / 'test.db'}",
         connect_args={"check_same_thread": False},
@@ -31,7 +39,7 @@ def test_database(tmp_path, monkeypatch):
     Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     monkeypatch.setattr(database, "SessionLocal", Session)
     monkeypatch.setattr(web, "SessionLocal", Session)
-    yield Session, tmp_path
+    yield Session, library
     Base.metadata.drop_all(engine)
     engine.dispose()
 
@@ -43,8 +51,8 @@ def client(test_database):
 
 @pytest.fixture
 def populated_sample(test_database):
-    Session, tmp_path = test_database
-    path = tmp_path / "sample.mp3"
+    Session, library = test_database
+    path = library / "sample.mp3"
     path.write_bytes(b"shared audio bytes")
     content_hash = sha256(path.read_bytes()).hexdigest()
 
@@ -69,13 +77,13 @@ def populated_sample(test_database):
 
         ledger = ProcessedAudioHash(
             content_hash=content_hash,
-            first_path=str(path),
+            first_path=path.name,
         )
         sample = Sample(
             filename=path.name,
             title="Chorus take",
             content_hash=content_hash,
-            path=str(path),
+            path=path.name,
             created_at=datetime.now(timezone.utc),
             song_id=song.id,
             duration_seconds=20.0,

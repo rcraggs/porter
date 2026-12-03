@@ -28,6 +28,7 @@ from app.models import (
 from app.workflow import run_ingest_workflow
 from app.tag_admin import router as tag_admin_router
 from app.preview import PreviewRangeError, validate_preview_range
+from app.paths import resolve_library_path
 
 
 app = FastAPI(title="Music Samples")
@@ -588,7 +589,10 @@ def delete_sample(sample_id: int) -> dict:
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
 
-        path = Path(sample.path)
+        try:
+            path = resolve_library_path(sample.path)
+        except ValueError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         remaining_references = db.scalar(
             select(func.count(Sample.id)).where(
                 Sample.path == sample.path,
@@ -1222,7 +1226,10 @@ def get_sample_audio(
         sample = db.get(Sample, sample_id)
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
-        path = Path(sample.path)
+        try:
+            path = resolve_library_path(sample.path)
+        except ValueError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Audio file not found")

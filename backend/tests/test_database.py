@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
+import app.paths as paths
 from app.database import (
     Base,
     get_existing_content_hashes,
@@ -45,6 +46,11 @@ def test_database(tmp_path, monkeypatch):
         database,
         "SessionLocal",
         TestSessionLocal,
+    )
+    monkeypatch.setattr(
+        paths,
+        "load_config",
+        lambda: {"storage": {"library": "/music"}},
     )
 
     yield TestSessionLocal
@@ -118,7 +124,9 @@ def test_persist_ingest_batch_creates_session_and_sample(
 
         assert sample is not None
         assert sample.filename == "sample.wav"
-        assert sample.path == "/music/sample.wav"
+        assert sample.path == "sample.wav"
+        ledger = db.scalar(select(ProcessedAudioHash))
+        assert ledger.first_path == "sample.wav"
         assert sample.duration_seconds == 120.5
         assert sample.bpm == 118.2
         assert sample.beat_confidence == 3.7

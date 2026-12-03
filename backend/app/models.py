@@ -137,6 +137,7 @@ class ProcessedAudioHash(Base):
         nullable=False,
         index=True,
     )
+    # Path relative to the configured storage.library root.
     first_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     processed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -159,6 +160,7 @@ class Sample(Base):
         nullable=True,
         index=True,
     )
+    # Path relative to the configured storage.library root.
     path: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False

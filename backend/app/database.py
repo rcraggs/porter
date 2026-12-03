@@ -4,6 +4,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import load_config
+from app.paths import to_relative_library_path
 
 config = load_config()
 DATABASE_URL = config["database"]["url"]
@@ -97,9 +98,10 @@ def persist_ingest_batch(
                     seen_hashes.add(content_hash)
                     continue
 
+                stored_path = to_relative_library_path(item["path"])
                 processed = ProcessedAudioHash(
                     content_hash=content_hash,
-                    first_path=item["path"],
+                    first_path=stored_path,
                 )
                 db.add(processed)
 
@@ -125,7 +127,7 @@ def persist_ingest_batch(
                     Sample(
                         filename=item["filename"],
                         content_hash=content_hash,
-                        path=item["path"],
+                        path=stored_path,
                         created_at=item["created_at"],
                         session_id=recording_session.id,
                         duration_seconds=item.get("duration_seconds"),
