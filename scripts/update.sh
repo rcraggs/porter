@@ -4,13 +4,18 @@ set -euo pipefail
 # Update an existing Music Samples installation checked out from Git.
 # Run this script from the repository root.
 #
+# Required existing installation state:
+#   .venv/
+#   backend/config.prod.toml (or PROD_CONFIG override)
+#   Caddy installed and Caddyfile committed at repository root
+#
 # Optional environment variables:
-#   PROD_CONFIG   Production config filename relative to backend/.
-#                 Default: config.prod.toml
-#   TEST_DATA_DIR External directory used when a test environment must be created.
-#                 Default: /tmp/music-samples-test
-#   SKIP_TESTS    Set to 1 to skip backend/frontend tests.
-#                 Default: 0
+#   PROD_CONFIG    Production config filename relative to backend/.
+#                  Default: config.prod.toml
+#   TEST_DATA_DIR  External directory used when a test environment must be created.
+#                  Default: /tmp/music-samples-test
+#   SKIP_TESTS     Set to 1 to skip backend/frontend tests.
+#                  Default: 0
 
 PROD_CONFIG="${PROD_CONFIG:-config.prod.toml}"
 TEST_DATA_DIR="${TEST_DATA_DIR:-/tmp/music-samples-test}"
@@ -33,6 +38,9 @@ ROOT="$(pwd)"
 [[ -x "$ROOT/backend/scripts/create-environment.sh" ]] || fail "backend/scripts/create-environment.sh is missing or not executable."
 [[ -d "$ROOT/.venv" ]] || fail "The existing .venv was not found. Recreate it before running this updater."
 [[ -f "$ROOT/backend/$PROD_CONFIG" ]] || fail "Production config backend/$PROD_CONFIG was not found."
+[[ -f "$ROOT/Caddyfile" ]] || fail "Caddyfile was not found at the repository root."
+command -v caddy >/dev/null 2>&1 || fail "Caddy is not installed. Install it with: brew install caddy"
+command -v npm >/dev/null 2>&1 || fail "npm is not installed or is not on PATH."
 
 if [[ -n "$(git status --porcelain)" ]]; then
   fail "The Git working tree has uncommitted changes. Commit or stash them before updating."
@@ -40,6 +48,10 @@ fi
 
 step "Fetching and fast-forwarding the Git checkout"
 git pull --ff-only
+
+# Re-check files that may have arrived or changed in the pull.
+[[ -f "$ROOT/Caddyfile" ]] || fail "Caddyfile is missing after git pull."
+[[ -f "$ROOT/frontend/package-lock.json" ]] || fail "frontend/package-lock.json is missing after git pull."
 
 step "Activating the existing Python virtual environment"
 # shellcheck disable=SC1091
@@ -84,6 +96,9 @@ fi
 step "Building the production PWA"
 npm --prefix frontend run build
 
+step "Validating Caddy configuration"
+caddy validate --config "$ROOT/Caddyfile"
+
 step "Checking migrated production database revision"
 (
   cd "$ROOT/backend"
@@ -93,6 +108,9 @@ step "Checking migrated production database revision"
 printf '\nUpdate completed successfully.\n'
 printf 'Production config: %s\n' "$ROOT/backend/$PROD_CONFIG"
 printf 'Frontend build:    %s\n' "$ROOT/frontend/dist"
-printf '\nRestart the backend and production web server using the installation-specific service mechanism.\n'
-printf 'Backend command, if started manually:\n'
+printf 'Caddy config:      %s\n' "$ROOT/Caddyfile"
+printf '\nRestart the backend and Caddy using the installation-specific service mechanism.\n'
+printf '\nBackend command, if started manually:\n'
 printf '  cd "%s/backend" && "%s/.venv/bin/python" -m app.server --config "%s" --host 127.0.0.1 --port 8001\n' "$ROOT" "$ROOT" "$PROD_CONFIG"
+printf '\nCaddy command, if started manually:\n'
+printf '  cd "%s" && caddy run --config Caddyfile\n' "$ROOT"

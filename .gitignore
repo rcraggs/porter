@@ -78,4 +78,6 @@ config.*.toml
 !config.example.toml
 todo.xit
 tasks.json
+*.txt
 .localc
+
