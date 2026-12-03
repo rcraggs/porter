@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
+import app.paths as paths
 import app.web as web
 from app.database import Base
 from app.models import (
@@ -52,7 +53,14 @@ def test_database(tmp_path, monkeypatch):
         TestSessionLocal,
     )
 
-    yield TestSessionLocal, tmp_path
+    library = tmp_path / "library"
+    library.mkdir()
+    monkeypatch.setattr(
+        paths,
+        "load_config",
+        lambda: {"storage": {"library": str(library)}},
+    )
+    yield TestSessionLocal, library
 
     Base.metadata.drop_all(engine)
     engine.dispose()
@@ -94,7 +102,7 @@ def audio_sample(test_database):
 
         sample = Sample(
             filename="sample.mp3",
-            path=str(audio_path),
+            path=audio_path.name,
             created_at=datetime(
                 2026,
                 11,
@@ -126,7 +134,7 @@ def second_audio_sample(test_database):
     with TestSessionLocal() as db:
         sample = Sample(
             filename="second.mp3",
-            path=str(audio_path),
+            path=audio_path.name,
             created_at=datetime(
                 2026,
                 11,
@@ -352,13 +360,13 @@ def test_missing_audio_file_returns_404(
     client,
     test_database,
 ):
-    TestSessionLocal, tmp_path = test_database
-    missing_path = tmp_path / "missing.mp3"
+    TestSessionLocal, library = test_database
+    missing_path = library / "missing.mp3"
 
     with TestSessionLocal() as db:
         sample = Sample(
             filename="missing.mp3",
-            path=str(missing_path),
+            path=missing_path.name,
             created_at=datetime(
                 2026,
                 11,
@@ -1130,7 +1138,7 @@ def test_update_sample_title_does_not_change_filename_or_path(
         sample = db.get(Sample, sample_id)
         assert sample.title == "Quiet chorus idea"
         assert sample.filename == "sample.mp3"
-        assert sample.path == str(audio_path)
+        assert sample.path == audio_path.name
 
 
 def test_sample_title_can_be_cleared(client, audio_sample):

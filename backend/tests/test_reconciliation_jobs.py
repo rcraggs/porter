@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
+import app.paths as paths
 import app.reconciliation_jobs as jobs
 from app.database import Base, persist_ingest_batch
 from app.models import (
@@ -57,6 +58,13 @@ def test_database(tmp_path, monkeypatch):
         TestSessionLocal,
     )
 
+    library = tmp_path / "library"
+    library.mkdir()
+    monkeypatch.setattr(
+        paths,
+        "load_config",
+        lambda: {"storage": {"library": str(library)}},
+    )
     yield TestSessionLocal
 
     Base.metadata.drop_all(engine)
@@ -65,8 +73,10 @@ def test_database(tmp_path, monkeypatch):
 
 def make_sample(
     filename="sample.mp3",
-    path="/music/sample.mp3",
+    path=None,
 ):
+    if path is None:
+        path = str(paths.library_root() / filename)
     return {
         "filename": filename,
         "content_hash": sha256(path.encode("utf-8")).hexdigest(),
