@@ -15,7 +15,7 @@ export function sampleStatus(sample) {
 }
 
 export function songStatus(song) {
-  return song?.tags?.find((tag) => tag.category === "Song Status")?.name ?? null;
+  return song?.status ?? null;
 }
 
 export function shouldCacheSampleAudio(sample) {

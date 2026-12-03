@@ -57,7 +57,7 @@ def populated_sample(test_database):
     content_hash = sha256(path.read_bytes()).hexdigest()
 
     with Session() as db:
-        song = Song(title="Song", status="provisional", bpm=120)
+        song = Song(title="Song", status="Current", bpm=120)
         category = TagCategory(
             name="Purpose",
             selection_mode="multiple",
@@ -93,7 +93,6 @@ def populated_sample(test_database):
             beat_confidence=0.9,
             time_signature="4/4",
             time_signature_confidence=0.8,
-            reconciliation_confidence="high",
             version="v2",
             analysis_error=None,
         )

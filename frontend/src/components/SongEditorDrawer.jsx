@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import TagWall from "./TagWall";
 
+const SONG_STATUS_OPTIONS = ["Current", "Finished", "Recorded", "Abandoned"];
 const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
 
 const SONG_BPM_OPTIONS = [
@@ -115,7 +116,20 @@ export default function SongEditorDrawer({
     >
       <Stack gap="lg">
         <Text size="sm" c="dimmed">Created {created}</Text>
-        <Group grow wrap="nowrap" align="flex-start">
+        <Group grow wrap="wrap" align="flex-start">
+          <Select
+            label="Status"
+            placeholder="No status"
+            data={SONG_STATUS_OPTIONS}
+            value={song.status ?? null}
+            disabled={saving}
+            clearable
+            onChange={(value) => {
+              if ((value ?? null) !== (song.status ?? null)) {
+                onUpdate(song.id, { status: value ?? null });
+              }
+            }}
+          />
           <Select
             label="BPM"
             placeholder="No BPM"

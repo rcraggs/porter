@@ -13,11 +13,7 @@ import { useMemo, useState } from "react";
 const MAX_REMOVE_TITLE_LENGTH = 15;
 
 function songStatus(song) {
-  return (
-    song.tags?.find(
-      (tag) => tag.category === "Song Status"
-    )?.name ?? null
-  );
+  return song?.status ?? null;
 }
 
 function newestFirst(first, second) {

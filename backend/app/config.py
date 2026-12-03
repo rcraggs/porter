@@ -45,27 +45,6 @@ def load_config(path: str | Path | None = None) -> dict:
 
 def _validate_config(config: dict) -> None:
     """Validate required configuration values."""
-    ai = config.get("ai")
-    if not isinstance(ai, dict):
-        raise ValueError("Missing [ai] configuration section")
-    if not ai.get("url"):
-        raise ValueError("Missing ai.url configuration value")
-    if not ai.get("model"):
-        raise ValueError("Missing ai.model configuration value")
-    if ai.get("provider") != "openai-compatible":
-        raise ValueError("ai.provider must be openai-compatible")
-
-    reconciliation = config.get("reconciliation")
-    if not isinstance(reconciliation, dict):
-        raise ValueError("Missing [reconciliation] configuration section")
-    temperature = reconciliation.get("temperature")
-    if temperature is None:
-        raise ValueError("Missing reconciliation.temperature configuration value")
-    if not isinstance(temperature, (int, float)):
-        raise ValueError("reconciliation.temperature must be a number")
-    if not 0 <= temperature <= 2:
-        raise ValueError("reconciliation.temperature must be between 0 and 2")
-
     database = config.get("database")
     if not isinstance(database, dict):
         raise ValueError("Missing [database] configuration section")

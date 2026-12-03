@@ -154,6 +154,7 @@ class SongUpdate(BaseModel):
     notes: str | None = None
     bpm: float | None = None
     time_signature: str | None = None
+    status: str | None = None
 
 
 def _get_tags(db, association, entity_column, entity_id: int) -> list[dict]:
@@ -557,7 +558,6 @@ def duplicate_sample(sample_id: int) -> dict:
             beat_confidence=source.beat_confidence,
             time_signature=source.time_signature,
             time_signature_confidence=source.time_signature_confidence,
-            reconciliation_confidence=source.reconciliation_confidence,
             version=source.version,
             analysis_error=source.analysis_error,
         )
@@ -720,6 +720,11 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
 
         if "time_signature" in fields_set:
             song.time_signature = update.time_signature
+        if "status" in fields_set:
+            allowed_statuses = {"Current", "Finished", "Recorded", "Abandoned"}
+            if update.status is not None and update.status not in allowed_statuses:
+                raise HTTPException(status_code=400, detail="Invalid song status")
+            song.status = update.status
 
         db.commit()
         db.refresh(song)
@@ -995,7 +1000,7 @@ def _score_candidate(
     } & {
         (tag["category"], tag["name"])
         for tag in song_tags
-        if tag["category"] not in {"Purpose", "Quality", "Mood", "Song Status"}
+        if tag["category"] not in {"Purpose", "Quality", "Mood"}
     }
     shared_points = min(
         scoring["shared_tag_max"],
@@ -1137,7 +1142,7 @@ def create_song_from_sample(sample_id: int) -> dict:
         title = Path(sample.filename).stem.strip() or "Untitled"
         song = Song(
             title=title,
-            status="provisional",
+            status=None,
             bpm=working_bpm(sample.bpm),
             time_signature=sample.time_signature or "Unknown",
         )
@@ -1187,7 +1192,7 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
 
         song = Song(
             title="Untitled",
-            status="provisional",
+            status=None,
             bpm=initial_bpm,
             time_signature=first_sample.time_signature or "Unknown",
         )

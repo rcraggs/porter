@@ -22,9 +22,7 @@ function taggedSample({ id, audioVersion = `hash-${id}`, sampleStatus, songStatu
       ? {
           id: id * 100,
           title: `Song ${id}`,
-          tags: songStatus
-            ? [{ id: id * 1000, category: "Song Status", name: songStatus }]
-            : [],
+          status: songStatus ?? null,
         }
       : null,
   };

@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 import app.database as database
 import app.web as web
 from app.database import Base
-from app.models import Sample, Song, SongTag, Tag, TagCategory
+from app.models import Sample, Song
 
 
 @pytest.fixture
@@ -39,28 +39,10 @@ def test_get_song_returns_metadata_tags_and_only_its_samples(
 ):
     Session, tmp_path = test_database
     with Session() as db:
-        category = TagCategory(
-            name="Song Status",
-            selection_mode="single",
-            sort_order=10,
-            active=True,
-            applies_to_samples=False,
-            applies_to_songs=True,
-        )
-        db.add(category)
+        first_song = Song(title="First", status="Current", bpm=120)
+        second_song = Song(title="Second", status=None)
+        db.add_all([first_song, second_song])
         db.flush()
-        current = Tag(
-            category_id=category.id,
-            name="Current",
-            sort_order=10,
-            active=True,
-        )
-        first_song = Song(title="First", status="provisional", bpm=120)
-        second_song = Song(title="Second", status="provisional")
-        db.add_all([current, first_song, second_song])
-        db.flush()
-        db.add(SongTag(song_id=first_song.id, tag_id=current.id))
-
         first_path = tmp_path / "first.mp3"
         second_path = tmp_path / "second.mp3"
         first_path.write_bytes(b"first")
@@ -90,7 +72,8 @@ def test_get_song_returns_metadata_tags_and_only_its_samples(
     body = response.json()
     assert body["song"]["title"] == "First"
     assert body["song"]["bpm"] == 120
-    assert body["song"]["tags"][0]["name"] == "Current"
+    assert body["song"]["status"] == "Current"
+    assert body["song"]["tags"] == []
     assert [sample["filename"] for sample in body["samples"]] == ["first.mp3"]
     assert body["samples"][0]["title"] == "First sample"
 

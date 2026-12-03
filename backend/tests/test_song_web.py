@@ -4,13 +4,13 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import app.database as database
 import app.web as web
 from app.database import Base
-from app.models import Sample, Song, SongTag, Tag, TagCategory
+from app.models import Sample, Song, Tag, TagCategory
 
 
 @pytest.fixture
@@ -37,35 +37,21 @@ def client(test_database):
 def song_data(test_database):
     Session, tmp_path = test_database
     with Session() as db:
-        status = TagCategory(
-            name="Status",
-            selection_mode="single",
-            sort_order=10,
-            active=True,
-        )
         purpose = TagCategory(
-            name="Purpose",
-            selection_mode="multiple",
-            sort_order=20,
-            active=True,
+            name="Purpose", selection_mode="multiple", sort_order=20, active=True,
         )
-        db.add_all([status, purpose])
+        db.add(purpose)
         db.flush()
-        current = Tag(category_id=status.id, name="Current", sort_order=10, active=True)
-        finished = Tag(category_id=status.id, name="Finished", sort_order=40, active=True)
         verse = Tag(category_id=purpose.id, name="Verse", sort_order=10, active=True)
         chorus = Tag(category_id=purpose.id, name="Chorus", sort_order=20, active=True)
-        db.add_all([current, finished, verse, chorus])
-        song = Song(title="Draft song", status="provisional")
+        db.add_all([verse, chorus])
+        song = Song(title="Draft song", status=None)
         db.add(song)
         db.commit()
         db.refresh(song)
         return {
             "song_id": song.id,
-            "status_id": status.id,
             "purpose_id": purpose.id,
-            "current_id": current.id,
-            "finished_id": finished.id,
             "verse_id": verse.id,
             "chorus_id": chorus.id,
         }
@@ -125,28 +111,15 @@ def test_song_tags_allow_multiple_values(client, song_data):
     assert [tag["name"] for tag in response.json()["tags"]] == ["Verse", "Chorus"]
 
 
-def test_status_rejects_multiple_values(client, song_data):
-    response = client.put(
-        f"/api/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
-        json={"tag_ids": [song_data["current_id"], song_data["finished_id"]]},
-    )
-    assert response.status_code == 422
+@pytest.mark.parametrize("status", ["Current", "Finished", "Recorded", "Abandoned", None])
+def test_song_status_can_be_updated(client, song_data, status):
+    response = client.patch(f"/api/songs/{song_data['song_id']}", json={"status": status})
+    assert response.status_code == 200
+    assert response.json()["status"] == status
 
-
-def test_status_selection_replaces_previous_value(client, song_data, test_database):
-    Session, _ = test_database
-    for tag_id in [song_data["current_id"], song_data["finished_id"]]:
-        response = client.put(
-            f"/api/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
-            json={"tag_ids": [tag_id]},
-        )
-        assert response.status_code == 200
-    with Session() as db:
-        assignments = db.scalars(
-            select(SongTag).where(SongTag.song_id == song_data["song_id"])
-        ).all()
-        assert [item.tag_id for item in assignments] == [song_data["finished_id"]]
-
+def test_song_status_rejects_unknown_value(client, song_data):
+    response = client.patch(f"/api/songs/{song_data['song_id']}", json={"status": "provisional"})
+    assert response.status_code == 400
 
 def test_samples_return_full_song_metadata(client, song_data, test_database):
     Session, tmp_path = test_database
@@ -163,11 +136,7 @@ def test_samples_return_full_song_metadata(client, song_data, test_database):
         db.commit()
     client.patch(
         f"/api/songs/{song_data['song_id']}",
-        json={"notes": "Notes", "bpm": 100},
-    )
-    client.put(
-        f"/api/songs/{song_data['song_id']}/tags/{song_data['status_id']}",
-        json={"tag_ids": [song_data["current_id"]]},
+        json={"notes": "Notes", "bpm": 100, "status": "Current"},
     )
     response = client.get("/api/samples")
     assert response.status_code == 200
@@ -175,4 +144,4 @@ def test_samples_return_full_song_metadata(client, song_data, test_database):
     assert song["notes"] == "Notes"
     assert song["bpm"] == 100
     assert song["created_at"] is not None
-    assert song["tags"][0]["name"] == "Current"
+    assert song["status"] == "Current"

@@ -772,3 +772,98 @@ def test_persistence_failure_does_not_mark_hash_as_processed(
 
     assert source.exists()
     assert looked_up_hashes == [{record["content_hash"]}]
+
+
+def test_same_content_different_filename_is_skipped_on_later_ingest(
+    workflow_config,
+):
+    """A later file with identical bytes is rejected by content hash."""
+    inbox, library = workflow_config
+    processed_hashes = set()
+    persisted = []
+
+    def persist(files):
+        persisted.extend(dict(item) for item in files)
+        processed_hashes.update(item["content_hash"] for item in files)
+        return {
+            "created_sessions": 1,
+            "created_samples": len(files),
+            "existing_samples": 0,
+        }
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: [
+            make_file_record(file)
+            for file in sorted(Path(path).glob("*.mp3"))
+        ],
+        assign_sessions=identity,
+        analyse=identity,
+        persist=persist,
+        existing_hashes=lambda hashes: hashes & processed_hashes,
+        move=shutil.move,
+    )
+
+    first = inbox / "first.mp3"
+    first.write_bytes(b"identical audio content")
+    first_result = run_ingest_workflow(dependencies=dependencies)
+
+    assert first_result.status == "completed"
+    assert len(persisted) == 1
+    assert len(list(library.rglob("*.mp3"))) == 1
+
+    renamed = inbox / "renamed.mp3"
+    renamed.write_bytes(b"identical audio content")
+    second_result = run_ingest_workflow(dependencies=dependencies)
+
+    assert second_result.status == "no_new_files"
+    assert renamed.exists()
+    assert len(persisted) == 1
+    assert len(list(library.rglob("*.mp3"))) == 1
+    assert second_result.warnings == [
+        "Skipped previously processed file: renamed.mp3"
+    ]
+
+
+def test_same_filename_different_content_is_not_treated_as_duplicate(
+    workflow_config,
+):
+    """Filename reuse does not suppress genuinely different audio."""
+    inbox, library = workflow_config
+    processed_hashes = set()
+    persisted_hashes = []
+
+    def persist(files):
+        hashes = [item["content_hash"] for item in files]
+        persisted_hashes.extend(hashes)
+        processed_hashes.update(hashes)
+        return {
+            "created_sessions": 1,
+            "created_samples": len(files),
+            "existing_samples": 0,
+        }
+
+    dependencies = WorkflowDependencies(
+        scan=lambda path: [
+            make_file_record(file)
+            for file in sorted(Path(path).glob("*.mp3"))
+        ],
+        assign_sessions=identity,
+        analyse=identity,
+        persist=persist,
+        existing_hashes=lambda hashes: hashes & processed_hashes,
+        move=shutil.move,
+    )
+
+    first = inbox / "sample.mp3"
+    first.write_bytes(b"first audio content")
+    first_result = run_ingest_workflow(dependencies=dependencies)
+    assert first_result.status == "completed"
+
+    second = inbox / "sample.mp3"
+    second.write_bytes(b"different audio content")
+    second_result = run_ingest_workflow(dependencies=dependencies)
+
+    assert second_result.status == "completed"
+    assert len(persisted_hashes) == 2
+    assert persisted_hashes[0] != persisted_hashes[1]
+    assert len(list(library.rglob("*.mp3"))) == 2

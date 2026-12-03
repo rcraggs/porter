@@ -1,4 +1,4 @@
-"""Database models for music samples and reconciliation jobs."""
+"""Database models for music samples."""
 
 from datetime import datetime
 
@@ -8,7 +8,6 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -37,19 +36,14 @@ class RecordingSession(Base):
 
 
 class Song(Base):
-    """A confirmed or provisional song."""
+    """A song in the music library."""
 
     __tablename__ = "songs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     title: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    status: Mapped[str] = mapped_column(
-        String, nullable=False, default="provisional"
-    )
+    status: Mapped[str | None] = mapped_column(String, nullable=True)
     samples: Mapped[list["Sample"]] = relationship(back_populates="song")
-    reconciliation_proposals: Mapped[list["ReconciliationProposal"]] = relationship(
-        back_populates="proposed_song"
-    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     bpm: Mapped[float | None] = mapped_column(Float, nullable=True)
     time_signature: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -183,94 +177,9 @@ class Sample(Base):
     time_signature_confidence: Mapped[float | None] = mapped_column(
         Float, nullable=True
     )
-    reconciliation_confidence: Mapped[str | None] = mapped_column(
-        String, nullable=True
-    )
     version: Mapped[str | None] = mapped_column(String, nullable=True)
     analysis_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     recording_session: Mapped[RecordingSession | None] = relationship(
         back_populates="samples"
     )
     song: Mapped[Song | None] = relationship(back_populates="samples")
-    reconciliation_proposals: Mapped[list["ReconciliationProposal"]] = relationship(
-        back_populates="sample", cascade="all, delete-orphan"
-    )
-
-
-class ReconciliationJob(Base):
-    """An asynchronous reconciliation job processed by Spare."""
-
-    __tablename__ = "reconciliation_jobs"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    job_key: Mapped[str] = mapped_column(
-        String, unique=True, nullable=False, index=True
-    )
-    protocol_version: Mapped[str] = mapped_column(
-        String, nullable=False, default="1"
-    )
-    status: Mapped[str] = mapped_column(
-        String, nullable=False, default="pending", index=True
-    )
-    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
-    raw_result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-    started_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    completed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    proposals: Mapped[list["ReconciliationProposal"]] = relationship(
-        back_populates="job", cascade="all, delete-orphan"
-    )
-
-
-class ReconciliationProposal(Base):
-    """A proposed classification for one sample."""
-
-    __tablename__ = "reconciliation_proposals"
-    __table_args__ = (
-        UniqueConstraint(
-            "job_id",
-            "sample_id",
-            name="uq_reconciliation_job_sample",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    job_id: Mapped[int] = mapped_column(
-        ForeignKey("reconciliation_jobs.id"), nullable=False, index=True
-    )
-    sample_id: Mapped[int] = mapped_column(
-        ForeignKey("samples.id"), nullable=False, index=True
-    )
-    proposal_type: Mapped[str] = mapped_column(String, nullable=False)
-    proposed_song_id: Mapped[int | None] = mapped_column(
-        ForeignKey("songs.id"), nullable=True
-    )
-    proposed_title: Mapped[str | None] = mapped_column(String, nullable=True)
-    proposed_group_key: Mapped[str | None] = mapped_column(
-        String, nullable=True, index=True
-    )
-    confidence: Mapped[str | None] = mapped_column(String, nullable=True)
-    purpose: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    content: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    variant: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    version: Mapped[str | None] = mapped_column(String, nullable=True)
-    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    review_status: Mapped[str] = mapped_column(
-        String, nullable=False, default="pending", index=True
-    )
-    reviewed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    job: Mapped[ReconciliationJob] = relationship(back_populates="proposals")
-    sample: Mapped[Sample] = relationship(back_populates="reconciliation_proposals")
-    proposed_song: Mapped[Song | None] = relationship(
-        back_populates="reconciliation_proposals"
-    )

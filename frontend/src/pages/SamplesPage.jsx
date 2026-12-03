@@ -60,11 +60,7 @@ const NO_STATUS_ORDER = 1;
 const INBOX_ORDER = 2;
 const UNASSIGNED_ORDER = 3;
 export function songStatus(song) {
-  return (
-    song?.tags?.find(
-      (tag) => tag.category === "Song Status"
-    )?.name ?? null
-  );
+  return song?.status ?? null;
 }
 
 export default function SamplesPage() {
@@ -749,7 +745,6 @@ function DroppableGroup({
               </Title>
               <TagSummary
                 tags={group.song.tags}
-                excludeCategories={["Song Status"]}
               />
             </Group>
           ) : <Title order={2} size="h4">{group.key === "inbox" ? "Inbox" : "Unassigned"}</Title>}

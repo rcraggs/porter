@@ -342,12 +342,7 @@ def run_ingest_workflow(
     keep_source: bool = False,
     dependencies: WorkflowDependencies | None = None,
 ) -> WorkflowResult:
-    """Discover, analyse, store and persist new samples.
-
-    Reconciliation is deliberately excluded. It will run later as a
-    separate asynchronous process against samples already stored in
-    the database.
-    """
+    """Discover, analyse, store and persist new samples."""
 
     config = load_config()
     storage_config = config["storage"]
