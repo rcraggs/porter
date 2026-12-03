@@ -147,6 +147,7 @@ class CreateSongGroupRequest(BaseModel):
 
 
 SONG_BPM_VALUES = tuple(range(60, 161, 10))
+SAMPLE_BPM_VALUES = SONG_BPM_VALUES
 TIME_SIGNATURE_VALUES = ("4/4", "3/4", "6/8", "2/4", "Unknown")
 
 
@@ -451,7 +452,7 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         if "bpm" in fields_set:
             if (
                 update.bpm is not None
-                and update.bpm not in SONG_BPM_VALUES
+                and update.bpm not in SAMPLE_BPM_VALUES
             ):
                 raise HTTPException(
                     status_code=400,
@@ -459,14 +460,17 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
                         "Sample BPM must be one of: "
                         + ", ".join(
                             str(value)
-                            for value in SONG_BPM_VALUES
+                            for value in SAMPLE_BPM_VALUES
                         )
                     ),
                 )
+
             sample.bpm = update.bpm
+            sample.beat_confidence = None
 
         if "time_signature" in fields_set:
             sample.time_signature = update.time_signature
+            sample.time_signature_confidence = None
 
         preview_fields = {
             "preview_start_seconds",
