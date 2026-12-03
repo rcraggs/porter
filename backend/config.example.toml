@@ -74,6 +74,7 @@ strip_patterns = [
 ]
 
 [membership_matching]
+minimum_word_length = 3
 word_match_per_word = 15
 word_match_max = 60
 same_recording_session = 30

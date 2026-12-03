@@ -1,9 +1,9 @@
 """Application configuration loading."""
 
 import os
+import re
 from pathlib import Path
 import tomllib
-
 
 CONFIG_PATH_ENV = "MUSIC_SAMPLES_CONFIG"
 
@@ -19,7 +19,6 @@ def get_config_path(path: str | Path | None = None) -> Path:
     """Return the explicitly supplied or previously selected config path."""
     if path is not None:
         return Path(path).expanduser().resolve()
-
     selected_path = os.getenv(CONFIG_PATH_ENV, "").strip()
     if not selected_path:
         raise RuntimeError(
@@ -36,7 +35,6 @@ def load_config(path: str | Path | None = None) -> dict:
         raise FileNotFoundError(f"Configuration file does not exist: {config_path}")
     if not config_path.is_file():
         raise ValueError(f"Configuration path is not a file: {config_path}")
-
     with config_path.open("rb") as file:
         config = tomllib.load(file)
     _validate_config(config)
@@ -62,7 +60,6 @@ def _validate_config(config: dict) -> None:
     scoring = config.get("candidate_scoring")
     if not isinstance(scoring, dict):
         raise ValueError("Missing [candidate_scoring] configuration section")
-
     required_scoring_values = (
         "bpm_exact", "bpm_close", "bpm_near", "bpm_loose",
         "requested_purpose", "missing_purpose", "untagged_purpose",
@@ -84,30 +81,49 @@ def _validate_config(config: dict) -> None:
     membership = config.get("membership_matching")
     if not isinstance(membership, dict):
         raise ValueError("Missing [membership_matching] configuration section")
+
+    minimum_word_length = membership.get("minimum_word_length")
+    if (
+        not isinstance(minimum_word_length, int)
+        or isinstance(minimum_word_length, bool)
+        or minimum_word_length < 1
+    ):
+        raise ValueError(
+            "membership_matching.minimum_word_length must be a positive integer"
+        )
+
     for name in (
         "word_match_per_word", "word_match_max", "same_recording_session",
         "same_recording_day", "bpm_compatible", "time_signature_compatible",
         "minimum_score",
     ):
         value = membership.get(name)
-        if not isinstance(value, (int, float)) or value < 0:
-            raise ValueError(f"membership_matching.{name} must be a non-negative number")
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+            raise ValueError(
+                f"membership_matching.{name} must be a non-negative number"
+            )
 
     name_matching = config.get("candidate_name_matching")
     if not isinstance(name_matching, dict):
         raise ValueError("Missing [candidate_name_matching] configuration section")
-
     strip_terms = name_matching.get("strip_terms")
-    if not isinstance(strip_terms, list) or not all(isinstance(v, str) for v in strip_terms):
-        raise ValueError("candidate_name_matching.strip_terms must be a list of strings")
-
+    if not isinstance(strip_terms, list) or not all(
+        isinstance(value, str) for value in strip_terms
+    ):
+        raise ValueError(
+            "candidate_name_matching.strip_terms must be a list of strings"
+        )
     strip_patterns = name_matching.get("strip_patterns")
-    if not isinstance(strip_patterns, list) or not all(isinstance(v, str) for v in strip_patterns):
-        raise ValueError("candidate_name_matching.strip_patterns must be a list of strings")
-
-    import re
+    if not isinstance(strip_patterns, list) or not all(
+        isinstance(value, str) for value in strip_patterns
+    ):
+        raise ValueError(
+            "candidate_name_matching.strip_patterns must be a list of strings"
+        )
     for pattern in strip_patterns:
         try:
             re.compile(pattern)
         except re.error as exc:
-            raise ValueError(f"Invalid candidate_name_matching strip pattern: {pattern}") from exc
+            raise ValueError(
+                f"Invalid candidate_name_matching strip pattern: {pattern}"
+            ) from exc

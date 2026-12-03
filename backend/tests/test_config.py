@@ -55,6 +55,7 @@ strip_terms = ["chorus", "verse", "take"]
 strip_patterns = ['\bv\s*\d+\b', '\b\d+\b']
 
 [membership_matching]
+minimum_word_length = 3
 word_match_per_word = 15
 word_match_max = 60
 same_recording_session = 30
@@ -125,6 +126,7 @@ name_similarity_medium_threshold = 75
 name_similarity_low_threshold = 60
 
 [membership_matching]
+minimum_word_length = 3
 word_match_per_word = 15
 word_match_max = 60
 same_recording_session = 30
@@ -229,5 +231,43 @@ def test_rejects_invalid_strip_pattern(tmp_path):
     with pytest.raises(
         ValueError,
         match="Invalid candidate_name_matching strip pattern",
+    ):
+        load_config(config_path)
+
+
+def test_rejects_zero_membership_minimum_word_length(tmp_path):
+    content = VALID_CONFIG_WITH_SCORING.replace(
+        "minimum_word_length = 3",
+        "minimum_word_length = 0",
+    )
+
+    config_path = write_config(tmp_path, content)
+
+    with pytest.raises(
+        ValueError,
+        match=(
+            "membership_matching.minimum_word_length "
+            "must be a positive integer"
+        ),
+    ):
+        load_config(config_path)
+
+
+def test_rejects_non_integer_membership_minimum_word_length(
+    tmp_path,
+):
+    content = VALID_CONFIG_WITH_SCORING.replace(
+        "minimum_word_length = 3",
+        "minimum_word_length = 2.5",
+    )
+
+    config_path = write_config(tmp_path, content)
+
+    with pytest.raises(
+        ValueError,
+        match=(
+            "membership_matching.minimum_word_length "
+            "must be a positive integer"
+        ),
     ):
         load_config(config_path)

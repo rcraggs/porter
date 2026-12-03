@@ -3,7 +3,11 @@ from pathlib import Path
 import re
 
 
-def normalise_words(text: str | None, config: dict) -> set[str]:
+def normalise_words(
+    text: str | None,
+    config: dict,
+    minimum_word_length: int = 3,
+) -> set[str]:
     if not text:
         return set()
     value = Path(text).stem.casefold()
@@ -14,7 +18,11 @@ def normalise_words(text: str | None, config: dict) -> set[str]:
         clean_term = term.casefold().strip()
         if clean_term:
             value = re.sub(rf"(?<!\w){re.escape(clean_term)}(?!\w)", " ", value)
-    return {word for word in re.findall(r"[\w']+", value) if len(word) >= 2}
+    return {
+        word
+        for word in re.findall(r"[\w']+", value)
+        if len(word) >= minimum_word_length
+    }
 
 
 def sample_names(sample) -> list[tuple[str, str]]:
@@ -27,19 +35,23 @@ def sample_names(sample) -> list[tuple[str, str]]:
 
 
 def score_membership(song, included_samples, candidate, matching_config, scoring):
+
+    minimum_word_length = scoring["minimum_word_length"]
+    
     candidate_values = [
-        (kind, original, normalise_words(original, matching_config))
+        (kind, original, normalise_words(original, matching_config, minimum_word_length))
         for kind, original in sample_names(candidate)
     ]
     comparison_values = [
-        ("song title", song.title, normalise_words(song.title, matching_config))
+        ("song title", song.title, normalise_words(song.title, matching_config, minimum_word_length))
     ]
     comparison_values.extend(
-        (f"sample {kind}", original, normalise_words(original, matching_config))
+        (f"sample {kind}", original, normalise_words(original, matching_config, minimum_word_length))
         for sample in included_samples
         for kind, original in sample_names(sample)
     )
 
+    
     best_count = 0
     best_candidate_kind = None
     best_comparison_kind = None

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from app.membership_matching import normalise_words, score_membership
 
 MATCHING = {"strip_terms": ["verse", "chorus", "take"], "strip_patterns": [r"\b\d+\b"]}
-SCORING = {"word_match_per_word": 15, "word_match_max": 60, "same_recording_session": 30, "same_recording_day": 10, "bpm_compatible": 10, "time_signature_compatible": 5, "minimum_score": 20}
+SCORING = {"word_match_per_word": 15, "word_match_max": 60, "same_recording_session": 30, "same_recording_day": 10, "bpm_compatible": 10, "time_signature_compatible": 5, "minimum_score": 20, "minimum_word_length": 3,}
 
 def item(filename, **values):
     defaults = dict(title=None, session_id=None, created_at=datetime(2026, 12, 3, tzinfo=timezone.utc), bpm=None, time_signature=None)
@@ -82,3 +82,67 @@ def test_same_session_adds_context_to_name_match():
         reason["label"] == "Recording session"
         for reason in result["score_reasons"]
     )
+
+def test_two_letter_words_do_not_establish_membership():
+    song = SimpleNamespace(
+        title="Be My AI",
+        bpm=None,
+        time_signature=None,
+    )
+
+    candidate = item("AI chorus.mp3")
+
+    result = score_membership(
+        song,
+        [],
+        candidate,
+        MATCHING,
+        SCORING,
+    )
+
+    assert result["eligible"] is False
+    assert result["score"] == 0
+
+
+def test_three_letter_words_can_establish_membership():
+    song = SimpleNamespace(
+        title="You Know Me",
+        bpm=None,
+        time_signature=None,
+    )
+
+    candidate = item("You chorus.mp3")
+
+    result = score_membership(
+        song,
+        [],
+        candidate,
+        MATCHING,
+        SCORING,
+    )
+
+    assert result["eligible"] is True
+
+def test_minimum_word_length_is_configurable():
+    scoring = {
+        **SCORING,
+        "minimum_word_length": 4,
+    }
+
+    song = SimpleNamespace(
+        title="You Know Me",
+        bpm=None,
+        time_signature=None,
+    )
+
+    candidate = item("You chorus.mp3")
+
+    result = score_membership(
+        song,
+        [],
+        candidate,
+        MATCHING,
+        scoring,
+    )
+
+    assert result["eligible"] is False

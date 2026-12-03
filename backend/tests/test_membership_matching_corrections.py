@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from app.membership_matching import score_membership
 MATCHING = {"strip_terms": ["verse", "chorus", "take"], "strip_patterns": [r"\b\d+\b"]}
-SCORING = {"word_match_per_word": 15, "word_match_max": 60, "same_recording_session": 30, "same_recording_day": 10, "bpm_compatible": 10, "time_signature_compatible": 5, "minimum_score": 15}
+SCORING = {"minimum_word_length": 3, "word_match_per_word": 15, "word_match_max": 60, "same_recording_session": 30, "same_recording_day": 10, "bpm_compatible": 10, "time_signature_compatible": 5, "minimum_score": 15}
 def sample(filename, **values):
     defaults = dict(title=None, session_id=None, created_at=datetime(2026, 12, 3, tzinfo=timezone.utc), bpm=None, time_signature=None)
     defaults.update(values)
