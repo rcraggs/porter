@@ -105,7 +105,7 @@ export default function OfflineStoragePanel() {
       {audio.error && <Text size="sm" c="red">{audio.error}</Text>}
       {storage.error && <Text size="sm" c="red">{storage.error}</Text>}
       {!serverAvailable && (
-        <Text size="xs" c="dimmed">Connect to the Song Ideas server to synchronise audio.</Text>
+        <Text size="xs" c="dimmed">Connect to the Porter server to synchronise audio.</Text>
       )}
     </Stack>
   );

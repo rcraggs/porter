@@ -13,8 +13,8 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ['favicon.svg', 'favicon.ico'],
       manifest: {
-        name: 'Song Ideas',
-        short_name: 'Song Ideas',
+        name: 'Porter',
+        short_name: 'Porter',
         description: 'Personal song and music sample library',
         start_url: '/',
         scope: '/',

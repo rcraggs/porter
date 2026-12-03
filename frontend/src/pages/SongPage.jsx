@@ -8,6 +8,7 @@ import {
   Drawer,
   Group,
   Loader,
+  Modal,
   Paper,
   Select,
   Stack,
@@ -15,7 +16,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconArrowLeft, IconPencil, IconSettings } from "@tabler/icons-react";
+import { IconArrowLeft, IconMetronome, IconPencil, IconSettings, IconArrowDown, } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
@@ -74,6 +75,7 @@ export default function SongPage() {
   const [controlsOpened, setControlsOpened] = useState(false);
   const [songEditorOpened, setSongEditorOpened] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
+  const [inheritMetadataOpen, setInheritMetadataOpen] = useState(false);
   const [addingSampleIds, setAddingSampleIds] = useState(() => new Set());
   const [showStatusIcons, setShowStatusIcons] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
@@ -191,6 +193,21 @@ export default function SongPage() {
     if (suggestionsOpened) await reloadCandidates();
   }
 
+  async function inheritSampleSongMetadata(sampleId, options) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updated = await samplesRepository.inheritSongMetadata(sampleId, options);
+      replaceSample(updated);
+      return updated;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
   async function duplicateSample(sample) {
     setSavingSample(true);
     setError(null);
@@ -265,6 +282,20 @@ export default function SongPage() {
       setError(err.message);
     } finally {
       setSavingSample(false);
+    }
+  }
+
+  async function applySongMetadataToSamples() {
+    setSavingSong(true);
+    setError(null);
+    try {
+      await songsRepository.applyMetadataToSamples(song.id);
+      await refreshSongData();
+      setInheritMetadataOpen(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingSong(false);
     }
   }
 
@@ -459,6 +490,31 @@ export default function SongPage() {
                 <Title order={1} size="h2">
                   {song.title}
                 </Title>
+                {serverAvailable &&
+                samples.length > 0 &&
+                (song.bpm != null ||
+                  (song.time_signature &&
+                    song.time_signature !== "Unknown")) && (
+                  <ActionIcon
+                    variant="subtle"
+                    aria-label="Apply song tempo and time signature to samples"
+                    title="Apply song tempo & time signature to samples"
+                    onClick={() => setInheritMetadataOpen(true)}
+                  >
+                    <Group gap={0} wrap="nowrap">
+                      <IconMetronome
+                        size={18}
+                        stroke={1.8}
+                        aria-hidden="true"
+                      />
+                      <IconArrowDown
+                        size={13}
+                        stroke={2}
+                        aria-hidden="true"
+                      />
+                    </Group>
+                  </ActionIcon>
+                )}
                 {serverAvailable && (
                 <ActionIcon
                   variant="subtle"
@@ -474,15 +530,25 @@ export default function SongPage() {
               <TagSummary tags={song.tags} />
               
               <Group gap="xs">
-                <Text size="sm" c="dimmed">
-                  {song.bpm != null
-                    ? `${Math.round(song.bpm)} BPM`
-                    : "No song BPM"}
-                </Text>
+                {(song.bpm != null || (song.time_signature && song.time_signature !== "Unknown")) && (
+                  <Group gap={5} wrap="nowrap">
+                    <IconMetronome size={16} stroke={1.8} aria-hidden="true" />
+                    <Text size="sm" c="dimmed">
+                      {[
+                        song.bpm != null ? `${Math.round(song.bpm)} BPM` : null,
+                        song.time_signature && song.time_signature !== "Unknown"
+                          ? song.time_signature
+                          : null,
+                      ].filter(Boolean).join(" · ")}
+                    </Text>
+                  </Group>
+                )}
 
                 {song.created_at && (
                   <>
-                    <Text size="sm" c="dimmed">•</Text>
+                    {(song.bpm != null || (song.time_signature && song.time_signature !== "Unknown")) && (
+                      <Text size="sm" c="dimmed">•</Text>
+                    )}
                     <Text size="sm" c="dimmed">
                       {new Intl.DateTimeFormat(undefined, {
                         dateStyle: "medium",
@@ -500,7 +566,6 @@ export default function SongPage() {
             <Title order={2} size="h4">
               Samples in this song
             </Title>
-
             <SampleList
               samples={visibleSongSamples}
               onPlay={handlePlay}
@@ -596,6 +661,7 @@ export default function SongPage() {
           setSelectedSampleId(null);
         }}
         onUpdate={updateSample}
+        onInheritSongMetadata={inheritSampleSongMetadata}
         onTagsChange={updateSampleTags}
         onAssignSong={(targetSong) =>
           moveSampleToSong(selectedSample.id, targetSong)
@@ -608,7 +674,27 @@ export default function SongPage() {
         onDelete={deleteSample}
       />
 
-      <SongEditorDrawer
+      <Modal
+        opened={inheritMetadataOpen}
+        onClose={() => setInheritMetadataOpen(false)}
+        title="Apply song metadata to samples?"
+        centered
+      >
+        <Stack>
+          <Text>
+            Apply {song.bpm != null ? `${Math.round(song.bpm)} BPM` : ""}
+            {song.bpm != null && song.time_signature && song.time_signature !== "Unknown" ? " and " : ""}
+            {song.time_signature && song.time_signature !== "Unknown" ? song.time_signature : ""}
+            {` to ${samples.length} ${samples.length === 1 ? "sample" : "samples"}?`}
+          </Text>
+          <Text size="sm" c="dimmed">Missing song values will not erase sample values.</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setInheritMetadataOpen(false)}>Cancel</Button>
+            <Button loading={savingSong} onClick={applySongMetadataToSamples}>Apply</Button>
+          </Group>
+        </Stack>
+      </Modal>
+            <SongEditorDrawer
         song={song}
         opened={serverAvailable && songEditorOpened}
         categories={tagCategories.filter(

@@ -137,6 +137,11 @@ class SampleSongUpdate(BaseModel):
     song_id: int | None
 
 
+class SongMetadataInheritanceRequest(BaseModel):
+    bpm: bool = True
+    time_signature: bool = True
+
+
 class CreateSongGroupRequest(BaseModel):
     sample_ids: list[int]
 
@@ -521,6 +526,25 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         return serialise_sample(db, sample)
 
 
+@api_router.post("/samples/{sample_id}/inherit-song-metadata")
+def inherit_sample_song_metadata(sample_id: int, request: SongMetadataInheritanceRequest) -> dict:
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        if sample.song_id is None or sample.song is None:
+            raise HTTPException(status_code=400, detail="Sample does not belong to a song")
+        if request.bpm and sample.song.bpm is not None:
+            sample.bpm = sample.song.bpm
+            sample.beat_confidence = None
+        if request.time_signature and sample.song.time_signature not in (None, "", "Unknown"):
+            sample.time_signature = sample.song.time_signature
+            sample.time_signature_confidence = None
+        db.commit()
+        db.refresh(sample)
+        return serialise_sample(db, sample)
+
+
 @api_router.post("/samples/{sample_id}/duplicate")
 def duplicate_sample(sample_id: int) -> dict:
     """Duplicate sample metadata while sharing the same audio file."""
@@ -732,6 +756,38 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
         db.commit()
         db.refresh(song)
         return serialise_song(db, song)
+
+
+@api_router.post("/songs/{song_id}/apply-metadata-to-samples")
+def apply_song_metadata_to_samples(song_id: int, request: SongMetadataInheritanceRequest) -> dict:
+    with SessionLocal() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            raise HTTPException(status_code=404, detail="Song not found")
+        samples = list(db.scalars(select(Sample).where(Sample.song_id == song_id)).all())
+        bpm_updated = 0
+        time_signature_updated = 0
+        updated_ids = set()
+        for sample in samples:
+            if request.bpm and song.bpm is not None:
+                if sample.bpm != song.bpm or sample.beat_confidence is not None:
+                    sample.bpm = song.bpm
+                    sample.beat_confidence = None
+                    bpm_updated += 1
+                    updated_ids.add(sample.id)
+            if request.time_signature and song.time_signature not in (None, "", "Unknown"):
+                if sample.time_signature != song.time_signature or sample.time_signature_confidence is not None:
+                    sample.time_signature = song.time_signature
+                    sample.time_signature_confidence = None
+                    time_signature_updated += 1
+                    updated_ids.add(sample.id)
+        db.commit()
+        return {
+            "song_id": song_id,
+            "samples_updated": len(updated_ids),
+            "bpm_updated": bpm_updated,
+            "time_signature_updated": time_signature_updated,
+        }
 
 
 @api_router.get("/songs")

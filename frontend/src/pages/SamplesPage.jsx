@@ -326,6 +326,33 @@ export default function SamplesPage() {
     }
   }
 
+  async function inheritSampleSongMetadata(sampleId, options) {
+    setSavingSample(true);
+    setError(null);
+
+    try {
+      const updated = await samplesRepository.inheritSongMetadata(
+        sampleId,
+        options,
+      );
+
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId
+            ? { ...sample, ...updated }
+            : sample,
+        ),
+      );
+
+      return updated;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
   async function deleteSample(sample) {
     setSavingSample(true);
     setError(null);
@@ -596,6 +623,7 @@ export default function SamplesPage() {
           setSelectedSampleId(null);
         }}
         onUpdate={updateSample}
+        onInheritSongMetadata={inheritSampleSongMetadata}
         onTagsChange={updateSampleTags}
         onAssignSong={(song) =>
           moveSampleToSong(selectedSample.id, song)

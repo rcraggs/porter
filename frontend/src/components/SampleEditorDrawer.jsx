@@ -14,6 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 import {
+  IconArrowBadgeLeft,
   IconCopy,
   IconPencil,
   IconTrash,
@@ -36,6 +37,7 @@ export default function SampleEditorDrawer({
   songs,
   onClose,
   onUpdate,
+  onInheritSongMetadata,
   onTagsChange,
   onAssignSong,
   onRemoveSong,
@@ -86,6 +88,32 @@ export default function SampleEditorDrawer({
     }
   }
 
+  async function inheritSampleSongMetadata(sampleId, options) {
+    setSavingSample(true);
+    setError(null);
+
+    try {
+      const updated = await samplesRepository.inheritSongMetadata(
+        sampleId,
+        options,
+      );
+
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId
+            ? { ...sample, ...updated }
+            : sample,
+        ),
+      );
+
+      return updated;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
   return (
     <Drawer
       opened={opened}
@@ -165,26 +193,66 @@ export default function SampleEditorDrawer({
 
             <Grid gutter="xs">
               <Grid.Col span={{ base: 6, sm: 6 }}>
-                <Select
-                  label="BPM"
-                  placeholder="No BPM"
-                  data={SAMPLE_BPM_OPTIONS}
-                  value={sample.bpm != null ? String(Math.round(sample.bpm / 10) * 10) : null}
-                  disabled={saving}
-                  clearable
-                  onChange={(value) => onUpdate(sample.id, { bpm: value ? Number(value) : null })}
-                />
+                <Group gap={4} wrap="nowrap" align="flex-end">
+                  <Select
+                    style={{ flex: 1 }}
+                    label="BPM"
+                    placeholder="No BPM"
+                    data={SAMPLE_BPM_OPTIONS}
+                    value={sample.bpm != null ? String(Math.round(sample.bpm / 10) * 10) : null}
+                    disabled={saving}
+                    clearable
+                    onChange={(value) => onUpdate(sample.id, { bpm: value ? Number(value) : null })}
+                  />
+                  {sample.song?.bpm != null && sample.bpm !== sample.song.bpm && (
+                    <ActionIcon
+                      type="button"
+                      size={36}
+                      variant="light"
+                      disabled={saving}
+                      onClick={() => onInheritSongMetadata(
+                        sample.id,
+                        { bpm: true, timeSignature: false },
+                      )}
+                      aria-label={`Use song BPM ${Math.round(sample.song.bpm)} BPM`}
+                      title={`Use song BPM (${Math.round(sample.song.bpm)} BPM)`}
+                    >
+                      <IconArrowBadgeLeft size={20} stroke={1.8} aria-hidden="true" />
+                    </ActionIcon>
+                  )}
+                </Group>
               </Grid.Col>
 
               <Grid.Col span={{ base: 6, sm: 6 }}>
-                <Select
-                  label="Time signature"
-                  data={TIME_SIGNATURE_OPTIONS}
-                  value={sample.time_signature ?? "Unknown"}
-                  disabled={saving}
-                  allowDeselect={false}
-                  onChange={(value) => onUpdate(sample.id, { time_signature: value ?? "Unknown" })}
-                />
+                <Group gap={4} wrap="nowrap" align="flex-end">
+                  <Select
+                    style={{ flex: 1 }}
+                    label="Time signature"
+                    data={TIME_SIGNATURE_OPTIONS}
+                    value={sample.time_signature ?? "Unknown"}
+                    disabled={saving}
+                    allowDeselect={false}
+                    onChange={(value) => onUpdate(sample.id, { time_signature: value ?? "Unknown" })}
+                  />
+                  {sample.song?.time_signature &&
+                    sample.song.time_signature !== "Unknown" &&
+                    sample.time_signature !== sample.song.time_signature && (
+                      <ActionIcon
+                        type="button"
+                        size={36}
+                        variant="light"
+                        disabled={saving}
+                        onClick={() => onInheritSongMetadata(
+                          sample.id,
+                          { bpm: false, timeSignature: true },
+                        )}
+                        aria-label={`Use song time signature ${sample.song.time_signature}`}
+                        title={`Use song time signature (${sample.song.time_signature})`}
+                      >
+                        <IconArrowBadgeLeft size={20} stroke={1.8} aria-hidden="true" />
+                      </ActionIcon>
+                    )}
+                </Group>
               </Grid.Col>
             </Grid>
 

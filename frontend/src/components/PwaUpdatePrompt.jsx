@@ -10,7 +10,7 @@ export default function PwaUpdatePrompt() {
   if (!needRefresh) return null;
 
   return (
-    <Alert color="blue" title="Song Ideas update available" withCloseButton onClose={() => setNeedRefresh(false)}>
+    <Alert color="blue" title="Porter update available" withCloseButton onClose={() => setNeedRefresh(false)}>
       <Group justify="space-between" align="center" gap="sm">
         <Text size="sm">Reload to use the latest version.</Text>
         <Button size="compact-sm" onClick={() => updateServiceWorker(true)}>

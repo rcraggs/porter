@@ -64,4 +64,25 @@ export const songsRepository = {
       signal,
     });
   },
+
+  applyMetadataToSamples(
+    songId,
+    {
+      bpm = true,
+      timeSignature = true,
+      signal,
+    } = {},
+  ) {
+    return request(
+      `/api/songs/${songId}/apply-metadata-to-samples`,
+      {
+        method: "POST",
+        body: {
+          bpm,
+          time_signature: timeSignature,
+        },
+        signal,
+      },
+    );
+  },
 };

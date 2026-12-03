@@ -13,6 +13,27 @@ export const samplesRepository = {
     });
   },
 
+  inheritSongMetadata(
+    sampleId,
+    {
+      bpm = true,
+      timeSignature = true,
+      signal,
+    } = {},
+  ) {
+    return request(
+      `/api/samples/${sampleId}/inherit-song-metadata`,
+      {
+        method: "POST",
+        body: {
+          bpm,
+          time_signature: timeSignature,
+        },
+        signal,
+      },
+    );
+  },
+
   updateTags(sampleId, categoryId, tagIds, { signal } = {}) {
     return request(`/api/samples/${sampleId}/tags/${categoryId}`, {
       method: "PUT",
