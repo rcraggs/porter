@@ -80,4 +80,5 @@ todo.xit
 tasks.json
 *.txt
 .localc
+Caddyfile
 
