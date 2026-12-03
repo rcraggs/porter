@@ -120,7 +120,7 @@ export default function SongPicker({
         />
         <Group grow>
           <Button variant="filled" disabled={busy} onClick={onCreate}>
-            Create new song
+            Create song
           </Button>
           {!sample.triaged_at && (
             <Button variant="light" disabled={busy} onClick={onLeaveUnassigned}>
