@@ -147,8 +147,8 @@ export default function SampleEditorDrawer({
       withCloseButton
       closeButtonProps={{ "aria-label": "Close sample editor", title: "Close" }}
       styles={{
-        content: { borderRadius: 0, overflow: "hidden" },
-        body: { height: "calc(85dvh - 60px)", padding: 0, overflow: "hidden" },
+        content: { borderRadius: 0, overflow: "hidden", height: "85vh" },
+        body: { height: "calc(85vh - 60px)", padding: 0, overflow: "hidden" },
       }}
       title={
         <Group gap="md" wrap="nowrap" style={{ width: "100%", minWidth: 0 }}>

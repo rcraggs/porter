@@ -108,6 +108,7 @@ export default function SongPicker({
         )}
         <Divider />
         <Select
+          className="song-picker-select"
           placeholder="Search for a song"
           searchable
           clearable

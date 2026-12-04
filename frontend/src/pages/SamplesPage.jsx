@@ -105,7 +105,7 @@ export function SongTitleSearch({ value, onChange }) {
     <TextInput
       aria-label="Search samples by song or sample title"
       placeholder="Search by song or sample title"
-      style={{ flex: "1 1 260px", minWidth: 220 }}
+      style={{ flex: "1 1 0", minWidth: 0, width: "100%" }}
       value={value}
       onChange={(event) => onChange(event.currentTarget.value)}
       leftSection={<IconSearch size={18} aria-hidden="true" />}
@@ -616,7 +616,7 @@ export default function SamplesPage() {
             </ActionIcon>
           </Group>
 
-          <Group align="end" wrap="wrap">
+          <Group align="end" wrap="nowrap" gap="xs">
             <SongTitleSearch
               value={songSearch}
               onChange={setSongSearch}
