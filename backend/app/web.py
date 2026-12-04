@@ -228,7 +228,6 @@ def serialise_sample(db, sample: Sample) -> dict:
         "bpm": sample.bpm,
         "beat_confidence": sample.beat_confidence,
         "time_signature": sample.time_signature,
-        "time_signature_confidence": sample.time_signature_confidence,
         "version": sample.version,
         "analysis_error": sample.analysis_error,
         "audio_version": sample.content_hash,
@@ -470,7 +469,6 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
 
         if "time_signature" in fields_set:
             sample.time_signature = update.time_signature
-            sample.time_signature_confidence = None
 
         preview_fields = {
             "preview_start_seconds",
@@ -543,7 +541,6 @@ def inherit_sample_song_metadata(sample_id: int, request: SongMetadataInheritanc
             sample.beat_confidence = None
         if request.time_signature and sample.song.time_signature not in (None, "", "Unknown"):
             sample.time_signature = sample.song.time_signature
-            sample.time_signature_confidence = None
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -588,7 +585,6 @@ def duplicate_sample(sample_id: int) -> dict:
             bpm=source.bpm,
             beat_confidence=source.beat_confidence,
             time_signature=source.time_signature,
-            time_signature_confidence=source.time_signature_confidence,
             version=source.version,
             analysis_error=source.analysis_error,
         )
@@ -780,9 +776,8 @@ def apply_song_metadata_to_samples(song_id: int, request: SongMetadataInheritanc
                     bpm_updated += 1
                     updated_ids.add(sample.id)
             if request.time_signature and song.time_signature not in (None, "", "Unknown"):
-                if sample.time_signature != song.time_signature or sample.time_signature_confidence is not None:
+                if sample.time_signature != song.time_signature:
                     sample.time_signature = song.time_signature
-                    sample.time_signature_confidence = None
                     time_signature_updated += 1
                     updated_ids.add(sample.id)
         db.commit()

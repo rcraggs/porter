@@ -17,10 +17,7 @@ import {
 } from "@tabler/icons-react";
 import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
 import TagSummary from "./TagSummary";
-import {
-  beatConfidenceColor,
-  timeSignatureConfidenceColor,
-} from "../utils/confidenceColor";
+import { beatConfidenceColor } from "../utils/confidenceColor";
 
 
 function formatDuration(seconds) {
@@ -266,14 +263,7 @@ export default function SampleCard({
 
               <Text
                 size="xs"
-                c={sample.time_signature
-                  ? timeSignatureConfidenceColor(
-                    sample.time_signature_confidence
-                  ) ?? "dimmed"
-                  : "dimmed"}
-                title={sample.time_signature_confidence != null
-                  ? `Time signature confidence ${Math.round(Number(sample.time_signature_confidence) * 100)}%`
-                  : undefined}
+                c="dimmed"
               >
                 {sample.time_signature ?? "—"}
               </Text>

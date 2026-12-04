@@ -20,8 +20,6 @@ def test_process_directory_runs_complete_pipeline(tmp_path: Path):
             enriched["duration_seconds"] = 120.0
             enriched["bpm"] = 120.0
             enriched["beat_confidence"] = 3.5
-            enriched["time_signature"] = "4/4"
-            enriched["time_signature_confidence"] = 0.7
             enriched["analysis_error"] = None
             results.append(enriched)
 
@@ -45,8 +43,7 @@ def test_process_directory_runs_complete_pipeline(tmp_path: Path):
         assert item["duration_seconds"] == 120.0
         assert item["bpm"] == 120.0
         assert item["beat_confidence"] == 3.5
-        assert item["time_signature"] == "4/4"
-        assert item["time_signature_confidence"] == 0.7
+        assert "time_signature" not in item
         assert item["analysis_error"] is None
 
 

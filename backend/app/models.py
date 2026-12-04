@@ -204,9 +204,6 @@ class Sample(Base):
     bpm: Mapped[float | None] = mapped_column(Float, nullable=True)
     beat_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     time_signature: Mapped[str | None] = mapped_column(String, nullable=True)
-    time_signature_confidence: Mapped[float | None] = mapped_column(
-        Float, nullable=True
-    )
     version: Mapped[str | None] = mapped_column(String, nullable=True)
     analysis_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     recording_session: Mapped[RecordingSession | None] = relationship(

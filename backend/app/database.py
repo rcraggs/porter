@@ -134,9 +134,6 @@ def persist_ingest_batch(
                         bpm=item.get("bpm"),
                         beat_confidence=item.get("beat_confidence"),
                         time_signature=item.get("time_signature"),
-                        time_signature_confidence=item.get(
-                            "time_signature_confidence"
-                        ),
                         analysis_error=item.get("analysis_error"),
                     )
                 )

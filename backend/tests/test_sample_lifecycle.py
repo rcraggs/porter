@@ -92,7 +92,6 @@ def populated_sample(test_database):
             bpm=120,
             beat_confidence=0.9,
             time_signature="4/4",
-            time_signature_confidence=0.8,
             version="v2",
             analysis_error=None,
         )
@@ -122,6 +121,9 @@ def test_duplicate_copies_metadata_tags_and_song_without_copying_file(
     body = response.json()
     assert body["id"] != populated_sample["sample_id"]
     assert body["title"] == "Chorus take"
+    assert body["time_signature"] == "4/4"
+    assert body["beat_confidence"] == 0.9
+    assert "time_signature_confidence" not in body
     assert body["song"]["id"] == populated_sample["song_id"]
     assert body["preview_start_seconds"] == 3.0
     assert body["preview_end_seconds"] == 12.0
@@ -197,3 +199,35 @@ def test_deleting_final_reference_removes_file_but_retains_hash(
 def test_duplicate_and_delete_unknown_sample_return_404(client):
     assert client.post("/api/samples/999/duplicate").status_code == 404
     assert client.delete("/api/samples/999").status_code == 404
+
+
+def test_time_signature_can_be_edited_and_inherited(client, test_database, populated_sample):
+    sample_id = populated_sample["sample_id"]
+    song_id = populated_sample["song_id"]
+    sample_url = f"/api/samples/{sample_id}"
+    edited = client.patch(sample_url, json={"time_signature": "6/8"})
+    assert edited.status_code == 200
+    assert edited.json()["time_signature"] == "6/8"
+    assert edited.json()["beat_confidence"] == 0.9
+
+    assert client.patch(f"/api/songs/{song_id}", json={"time_signature": "3/4"}).status_code == 200
+    flags = {"bpm": False, "time_signature": True}
+    inherited = client.post(f"{sample_url}/inherit-song-metadata", json=flags)
+    assert inherited.status_code == 200
+    assert inherited.json()["time_signature"] == "3/4"
+    assert inherited.json()["beat_confidence"] == 0.9
+    assert "time_signature_confidence" not in inherited.json()
+
+    bulk_url = f"/api/songs/{song_id}/apply-metadata-to-samples"
+    unchanged = client.post(bulk_url, json=flags)
+    assert unchanged.status_code == 200
+    assert unchanged.json()["time_signature_updated"] == 0
+    assert client.patch(f"/api/songs/{song_id}", json={"time_signature": "2/4"}).status_code == 200
+    bulk = client.post(bulk_url, json=flags)
+    assert bulk.status_code == 200
+    assert bulk.json()["time_signature_updated"] == 1
+    Session, _ = test_database
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        assert sample.time_signature == "2/4"
+        assert sample.beat_confidence == 0.9

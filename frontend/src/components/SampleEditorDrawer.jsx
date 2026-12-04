@@ -24,10 +24,7 @@ import { useEffect, useState } from "react";
 import SamplePreviewEditor from "./SamplePreviewEditor";
 import SongPicker from "./SongPicker";
 import TagWall from "./TagWall";
-import {
-  beatConfidenceColor,
-  timeSignatureConfidenceColor,
-} from "../utils/confidenceColor";
+import { beatConfidenceColor } from "../utils/confidenceColor";
 
 const TIME_SIGNATURE_OPTIONS = [
   "4/4",
@@ -249,13 +246,6 @@ export default function SampleEditorDrawer({
                 <Group gap={4} wrap="nowrap" align="flex-end">
                   <Select
                     style={{ flex: 1 }}
-                    styles={{
-                      input: {
-                        color: timeSignatureConfidenceColor(sample.time_signature_confidence)
-                          ? `var(--mantine-color-${timeSignatureConfidenceColor(sample.time_signature_confidence).replace(".", "-")})`
-                          : undefined,
-                      },
-                    }}
                     label="Time signature"
                     data={TIME_SIGNATURE_OPTIONS}
                     value={
@@ -284,31 +274,6 @@ export default function SampleEditorDrawer({
                         title={`Use song time signature (${sample.song.time_signature})`}
                       >
                         <IconArrowBadgeLeft size={20} stroke={1.8} aria-hidden="true" />
-                      </ActionIcon>
-                    )}
-                    {typeof sample.time_signature === "string" &&
-                    sample.time_signature.trim() !== "" &&
-                    sample.time_signature !== "unknown" &&
-                    sample.time_signature_confidence != null && (
-                      <ActionIcon
-                        type="button"
-                        size={36}
-                        variant="subtle"
-                        color="green"
-                        disabled={saving}
-                        onClick={() =>
-                          onUpdate(sample.id, {
-                            time_signature: sample.time_signature,
-                          })
-                        }
-                        aria-label={`Confirm time signature ${sample.time_signature}`}
-                        title={`Confirm ${sample.time_signature}`}
-                      >
-                        <IconCheck
-                          size={20}
-                          stroke={1.8}
-                          aria-hidden="true"
-                        />
                       </ActionIcon>
                     )}
                 </Group>

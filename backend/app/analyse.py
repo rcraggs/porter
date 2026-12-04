@@ -70,8 +70,6 @@ def analyse_bpm(filename: str | Path) -> dict:
         "duration_seconds": round(len(audio) / sample_rate, 2),
         "bpm": round(bpm, 2),
         "beat_confidence": round(confidence, 2),
-        "time_signature": None,
-        "time_signature_confidence": None,
     }
 
 
@@ -98,6 +96,5 @@ def analyse_bpm_batch(
                 beat_confidence=None,
                 analysis_error=f"{type(exc).__name__}: {exc}",
             )
-        enriched.update(time_signature=None, time_signature_confidence=None)
         results.append(enriched)
     return results
