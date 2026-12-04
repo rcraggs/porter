@@ -88,9 +88,9 @@ export default function SampleCard({
       className="sample-card"
       component="article"
       withBorder
-      radius={2}
+      radius="lg"
       padding="xs"
-      shadow="none"
+      shadow="sm"
       role="button"
       tabIndex={0}
       aria-label={`Edit ${displayTitle}`}

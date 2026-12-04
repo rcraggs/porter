@@ -667,7 +667,7 @@ export default function SamplesPage() {
             </Alert>
           )}
           {groups.length === 0 ? (
-            <Paper withBorder radius={0} p="xl">
+            <Paper withBorder p="xl">
               <Text c="dimmed" ta="center">
                 {activeFilterCount > 0
                   || songSearch.trim()
@@ -840,9 +840,8 @@ function DroppableGroup({
       component="section"
       className={`sample-group ${isOver ? "drop-target" : ""}`}
       withBorder
-      radius={0}
       p={{ base: "sm", sm: "md" }}
-      shadow="xs"
+      shadow="sm"
       style={{
         backgroundColor: showStatusBackground
           ? songStatus(group.song)
@@ -881,7 +880,7 @@ function DroppableGroup({
           <Badge
               variant="light"
               color={group.song ? "blue" : "gray"}
-              radius={0}
+              radius="md"
               size="md"
             >
               {group.samples.length}

@@ -81,7 +81,7 @@ export default function SongPicker({
     );
   }
   return (
-    <Paper withBorder radius={0} p="md">
+    <Paper withBorder p="md">
       <Stack gap="md">
         {suggestedSongs.length > 0 && (
           <Stack gap="xs">
@@ -92,7 +92,7 @@ export default function SongPicker({
                   key={song.id}
                   variant="light"
                   size="compact-sm"
-                  radius={0}
+                  radius="md"
                   disabled={busy}
                   onClick={() => onAssign(song)}
                   title={song.title}

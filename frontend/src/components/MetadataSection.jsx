@@ -25,7 +25,7 @@ export default function MetadataSection({
   }
 
   return (
-    <Accordion variant="contained" radius={0}>
+    <Accordion variant="contained" radius="lg">
       <Accordion.Item value={`category-${category.id}`}>
         <Accordion.Control>
           <Group justify="space-between" wrap="nowrap">
@@ -64,7 +64,7 @@ export default function MetadataSection({
                       key={tag.id}
                       value={String(tag.id)}
                       size="md"
-                      radius={0}
+                      radius="md"
                       disabled={saving}
                     >
                       {tag.name}
@@ -88,7 +88,7 @@ export default function MetadataSection({
                         )
                       }
                       size="md"
-                      radius={0}
+                      radius="md"
                       disabled={saving}
                     >
                       {tag.name}

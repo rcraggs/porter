@@ -1,21 +1,34 @@
 :root {
   font-family:
-    Inter,
+    "Avenir Next",
+    Avenir,
+    "Segoe UI",
     system-ui,
     -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
     sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 
-  --swiss-page: #f3f3f1;
-  --swiss-surface: #ffffff;
-  --swiss-text: #151515;
-  --swiss-muted: #646464;
-  --swiss-border: #a7a7a3;
-  --swiss-border-strong: #2c2c2a;
-  --swiss-blue: #0f62fe;
+  --app-canvas: #f4f2fa;
+  --app-canvas-deep: #ebe7f4;
+  --app-surface: rgba(255, 255, 255, 0.9);
+  --app-surface-solid: #fffefe;
+  --app-surface-raised: #ffffff;
+  --app-text: #272033;
+  --app-muted: #70687d;
+  --app-outline: rgba(77, 61, 101, 0.2);
+  --app-outline-strong: rgba(91, 55, 155, 0.34);
+  --app-accent: #7551c8;
+  --app-accent-strong: #5e39b3;
+  --app-highlight: #ff8f70;
+  --status-current-bg: #fbd500;
+  --status-recorded-bg: #7eabf5;
+  --status-abandoned-bg: #7eabf5;
+  --status-finished-bg: #b4d60b;
+  --status-pinned-bg: #ffe4d7;
+  --status-hidden-bg: #5516b4;
+  --status-redundant-bg: #5516b4;
 }
 
 * {
@@ -31,8 +44,12 @@ body,
 
 body {
   margin: 0;
-  color: var(--swiss-text);
-  background: var(--swiss-page);
+  color: var(--app-text);
+  background:
+    radial-gradient(circle at 8% 0%, rgba(117, 81, 200, 0.15), transparent 32rem),
+    radial-gradient(circle at 92% 14%, rgba(255, 143, 112, 0.12), transparent 26rem),
+    linear-gradient(145deg, var(--app-canvas), var(--app-canvas-deep));
+  background-attachment: fixed;
 }
 
 button,
@@ -46,108 +63,240 @@ button {
   touch-action: manipulation;
 }
 
-/* Swiss/technical prototype: precise edges, visible structure, no soft depth. */
+.mantine-Title-root {
+  color: inherit;
+  letter-spacing: -0.035em;
+}
+
+.mantine-Text-root[data-c="dimmed"] {
+  color: var(--app-muted);
+}
+
 .mantine-Paper-root,
 .mantine-Card-root {
-  box-shadow: none !important;
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--app-surface-raised) 96%, white),
+      var(--app-surface)
+    );
+  border-color: var(--app-outline);
+  box-shadow:
+    var(--mantine-shadow-sm),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(14px);
 }
 
 .mantine-Paper-root[data-with-border],
 .mantine-Card-root[data-with-border] {
-  border-color: var(--swiss-border);
-}
-
-.mantine-Drawer-content {
-  border-left: 1px solid var(--swiss-border-strong);
-}
-
-.mantine-Drawer-header {
-  border-bottom: 1px solid var(--swiss-border);
-}
-
-.mantine-Accordion-item {
-  border-color: var(--swiss-border) !important;
+  border-width: 1px;
+  border-color: var(--app-outline);
 }
 
 .mantine-Button-root,
-.mantine-ActionIcon-root,
-.mantine-Input-input,
-.mantine-Chip-label,
-.mantine-Badge-root {
-  box-shadow: none !important;
+.mantine-ActionIcon-root {
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease;
 }
 
-.mantine-Button-root {
-  font-weight: 650;
+.mantine-Button-root:hover:not(:disabled),
+.mantine-ActionIcon-root:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
-.mantine-Title-root {
-  letter-spacing: -0.025em;
+.mantine-Button-root:active:not(:disabled),
+.mantine-ActionIcon-root:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
-.mantine-Badge-root {
-  font-weight: 650;
-  letter-spacing: 0.01em;
+.mantine-Button-root[data-variant="filled"],
+.mantine-ActionIcon-root[data-variant="filled"] {
+  background: linear-gradient(145deg, var(--app-accent), var(--app-accent-strong));
+  box-shadow:
+    0 5px 12px rgba(92, 55, 177, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
-.mantine-Input-input:focus,
-.mantine-Input-input:focus-within {
-  border-color: var(--swiss-blue);
+.mantine-Button-root[data-variant="light"],
+.mantine-ActionIcon-root[data-variant="light"] {
+  border: 1px solid color-mix(in srgb, var(--app-accent) 20%, transparent);
+  box-shadow: 0 2px 6px rgba(56, 40, 86, 0.06);
 }
 
-/* Keep cards compact and visibly separated without decorative shadows. */
-.sample-card,
-.sample-group {
-  border-color: var(--swiss-border) !important;
-  box-shadow: none !important;
-}
-
-
-/* Square geometry pass: structural surfaces are square everywhere. */
-.mantine-Paper-root,
-.mantine-Card-root,
-.mantine-Drawer-content,
-.mantine-Drawer-header,
-.mantine-Accordion-root,
-.mantine-Accordion-item,
-.mantine-Accordion-control,
-.mantine-Accordion-panel,
 .mantine-Input-input,
 .mantine-Select-input,
 .mantine-TextInput-input,
-.mantine-Textarea-input,
-.mantine-Chip-label,
+.mantine-Textarea-input {
+  background: color-mix(in srgb, var(--app-surface-raised) 88%, transparent);
+  border-color: var(--app-outline);
+  box-shadow:
+    inset 0 1px 3px rgba(42, 30, 63, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.8);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background 140ms ease;
+}
+
+.mantine-Input-input:hover,
+.mantine-Select-input:hover,
+.mantine-TextInput-input:hover,
+.mantine-Textarea-input:hover {
+  border-color: var(--app-outline-strong);
+}
+
+.mantine-Input-input:focus,
+.mantine-Input-input:focus-within,
+.mantine-Select-input:focus,
+.mantine-TextInput-input:focus,
+.mantine-Textarea-input:focus {
+  border-color: var(--app-accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--app-accent) 15%, transparent),
+    inset 0 1px 2px rgba(42, 30, 63, 0.05);
+}
+
+.mantine-SegmentedControl-root {
+  padding: 4px;
+  border: 1px solid var(--app-outline);
+  border-radius: var(--mantine-radius-lg);
+  background: color-mix(in srgb, var(--app-surface-solid) 82%, transparent);
+  box-shadow: inset 0 1px 3px rgba(42, 30, 63, 0.07);
+}
+
+.mantine-SegmentedControl-indicator {
+  border-radius: var(--mantine-radius-md);
+  border: 1px solid var(--app-outline);
+  box-shadow:
+    0 3px 9px rgba(42, 30, 63, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
 .mantine-Badge-root,
-.mantine-Button-root,
-.sample-card,
-.sample-group {
-  border-radius: 0 !important;
-}
-
-/* Keep true action controls round. */
-.sample-card .mantine-ActionIcon-root,
-.mantine-ActionIcon-root[data-round-action="true"] {
-  border-radius: 9999px !important;
-}
-
-/* Square focus geometry too. */
-.mantine-Accordion-control:focus-visible,
-.mantine-Button-root:focus-visible,
-.mantine-Input-input:focus-visible,
-.mantine-Chip-label:focus-visible {
-  border-radius: 0 !important;
-  outline-offset: 2px;
-}
-
-/* Slightly lighter structural rules and more compact controls. */
-.mantine-Accordion-item {
-  overflow: hidden;
-}
-
-.mantine-Accordion-control {
-  min-height: 42px;
+.mantine-Chip-label {
+  font-weight: 750;
+  letter-spacing: 0.005em;
+  border-color: var(--app-outline);
+  box-shadow: 0 1px 2px rgba(42, 30, 63, 0.06);
 }
 
 .mantine-Drawer-content {
+  border: 1px solid var(--app-outline);
+  background:
+    linear-gradient(160deg, var(--app-surface-raised), var(--app-surface-solid));
+  box-shadow: var(--mantine-shadow-xl);
+}
+
+.mantine-Drawer-header {
+  border-bottom: 1px solid var(--app-outline);
+  background: color-mix(in srgb, var(--app-surface-raised) 86%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.mantine-Accordion-item {
   overflow: hidden;
+  border-color: var(--app-outline) !important;
+  border-radius: var(--mantine-radius-md);
+  box-shadow: 0 2px 7px rgba(42, 30, 63, 0.05);
+}
+
+.mantine-Accordion-control {
+  min-height: 46px;
+  font-weight: 700;
+}
+
+.mantine-Accordion-control:hover {
+  background: color-mix(in srgb, var(--app-accent) 5%, transparent);
+}
+
+.mantine-Alert-root {
+  border-width: 1px;
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.mantine-Modal-content,
+.mantine-Popover-dropdown {
+  border: 1px solid var(--app-outline);
+  box-shadow: var(--mantine-shadow-lg);
+  background: var(--app-surface-solid);
+}
+
+.sample-card,
+.sample-group {
+  border-color: var(--app-outline) !important;
+}
+
+.sample-card:focus-visible,
+.sample-group:focus-visible,
+.mantine-Accordion-control:focus-visible,
+.mantine-Button-root:focus-visible,
+.mantine-ActionIcon-root:focus-visible,
+.mantine-Input-input:focus-visible,
+.mantine-Chip-label:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--app-accent) 28%, transparent);
+  outline-offset: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --app-canvas: #17131e;
+    --app-canvas-deep: #211a2d;
+    --app-surface: rgba(37, 31, 48, 0.92);
+    --app-surface-solid: #282130;
+    --app-surface-raised: #30283a;
+    --app-text: #f7f3fc;
+    --app-muted: #bcb2c9;
+    --app-outline: rgba(219, 205, 239, 0.16);
+    --app-outline-strong: rgba(193, 164, 255, 0.34);
+    --app-accent: #b58cff;
+    --app-accent-strong: #8d5be0;
+    --app-highlight: #ff9d82;
+    --status-current-bg: #463b1c;
+    --status-recorded-bg: #26354a;
+    --status-abandoned-bg: #37313f;
+    --status-finished-bg: #233d2c;
+    --status-pinned-bg: #493027;
+    --status-hidden-bg: #332f38;
+    --status-redundant-bg: #302b35;
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 8% 0%, rgba(159, 111, 255, 0.2), transparent 32rem),
+      radial-gradient(circle at 92% 14%, rgba(255, 143, 112, 0.13), transparent 26rem),
+      linear-gradient(145deg, var(--app-canvas), var(--app-canvas-deep));
+  }
+
+  .mantine-Input-input,
+  .mantine-Select-input,
+  .mantine-TextInput-input,
+  .mantine-Textarea-input {
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.2);
+  }
+}
+
+@media (max-width: 48em) {
+  body {
+    background-attachment: scroll;
+  }
+
+  .mantine-Drawer-content {
+    border-inline: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

@@ -143,7 +143,7 @@ export default function SampleEditorDrawer({
       onClose={onClose}
       position="bottom"
       size="85dvh"
-      radius={0}
+      radius="xl"
       withCloseButton
       closeButtonProps={{ "aria-label": "Close sample editor", title: "Close" }}
       styles={{
