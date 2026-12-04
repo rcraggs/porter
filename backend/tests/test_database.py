@@ -128,6 +128,8 @@ def test_persist_ingest_batch_creates_session_and_sample(
         assert sample.beat_confidence == 3.7
         assert sample.time_signature == "4/4"
         assert sample.analysis_error is None
+        assert sample.triaged_at is None
+        assert sample.reviewed is False
 
         assert sample.session_id == recording_session.id
         assert sample.song_id is None

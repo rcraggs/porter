@@ -16,6 +16,7 @@ import {
 import {
   IconArrowBadgeLeft,
   IconCopy,
+  IconMusicQuestion,
   IconPencil,
   IconTrash,
   IconCheck,
@@ -25,6 +26,7 @@ import SamplePreviewEditor from "./SamplePreviewEditor";
 import SongPicker from "./SongPicker";
 import TagWall from "./TagWall";
 import { beatConfidenceColor } from "../utils/confidenceColor";
+import { isSampleReviewed } from "../utils/sampleReview";
 
 const TIME_SIGNATURE_OPTIONS = [
   "4/4",
@@ -40,6 +42,42 @@ const SAMPLE_BPM_OPTIONS = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
 ].map((value) => ({ value: String(value), label: `${value} BPM` }));
 
+export function SampleReviewAction({
+  sample,
+  saving,
+  onUpdate,
+  onReview,
+}) {
+  if (isSampleReviewed(sample)) return null;
+
+  const displayTitle = sample.title?.trim() || sample.filename;
+
+  async function review() {
+    if (sample.bpm != null) {
+      await onUpdate(sample.id, {
+        bpm: Math.round(sample.bpm / 10) * 10,
+      });
+    }
+    await onReview();
+  }
+
+  return (
+    <ActionIcon
+      variant="subtle"
+      aria-label={`Mark ${displayTitle} as reviewed`}
+      title="Accept BPM and mark as reviewed"
+      disabled={saving}
+      onClick={review}
+    >
+      <IconMusicQuestion
+        size={20}
+        stroke={1.8}
+        aria-hidden="true"
+      />
+    </ActionIcon>
+  );
+}
+
 export default function SampleEditorDrawer({
   sample,
   opened,
@@ -53,7 +91,7 @@ export default function SampleEditorDrawer({
   onAssignSong,
   onRemoveSong,
   onCreateSong,
-  onLeaveUnassigned,
+  onReview,
   onDuplicate,
   onDelete,
   onPreviewPlaybackStart,
@@ -134,6 +172,12 @@ export default function SampleEditorDrawer({
             ) : (
               <Group gap="xs" wrap="nowrap">
                 <Title order={2} size="h4" truncate="end">{displayTitle}</Title>
+                <SampleReviewAction
+                  sample={sample}
+                  saving={saving}
+                  onUpdate={onUpdate}
+                  onReview={onReview}
+                />
                 <ActionIcon
                   variant="subtle"
                   aria-label="Edit sample title"
@@ -300,7 +344,6 @@ export default function SampleEditorDrawer({
               onAssign={onAssignSong}
               onRemove={onRemoveSong}
               onCreate={onCreateSong}
-              onLeaveUnassigned={onLeaveUnassigned}
             />
 
             <TagWall

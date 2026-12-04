@@ -210,3 +210,7 @@ class Sample(Base):
         back_populates="samples"
     )
     song: Mapped[Song | None] = relationship(back_populates="samples")
+
+    @property
+    def reviewed(self) -> bool:
+        return self.triaged_at is not None

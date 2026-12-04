@@ -50,6 +50,13 @@ export const samplesRepository = {
     });
   },
 
+  review(sampleId, { signal } = {}) {
+    return request(`/api/samples/${sampleId}/review`, {
+      method: "POST",
+      signal,
+    });
+  },
+
   moveToInbox(sampleId, { signal } = {}) {
     return request(`/api/samples/${sampleId}/triage/inbox`, {
       method: "POST",

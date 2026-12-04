@@ -19,6 +19,7 @@ import {
   Group,
   Loader,
   Paper,
+  SegmentedControl,
   Stack,
   Switch,
   Text,
@@ -26,7 +27,14 @@ import {
   Title,
   ScrollArea,
 } from "@mantine/core";
-import { IconSearch, IconSettings, IconX } from "@tabler/icons-react";
+import {
+  IconMusic,
+  IconMusicCheck,
+  IconMusicQuestion,
+  IconSearch,
+  IconSettings,
+  IconX,
+} from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MetadataSection from "../components/MetadataSection";
@@ -48,6 +56,7 @@ import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
 import "../components/SampleCard.css";
 import TagSummary from "../components/TagSummary";
+import { isSampleReviewed } from "../utils/sampleReview";
 
 
 export const STATUS_ORDER = {
@@ -81,11 +90,22 @@ export function filterSamplesBySongTitle(samples, search) {
   });
 }
 
+export function filterSamplesByReview(samples, reviewFilter) {
+  if (reviewFilter === "reviewed") {
+    return samples.filter(isSampleReviewed);
+  }
+  if (reviewFilter === "not-reviewed") {
+    return samples.filter((sample) => !isSampleReviewed(sample));
+  }
+  return samples;
+}
+
 export function SongTitleSearch({ value, onChange }) {
   return (
     <TextInput
       aria-label="Search samples by song or sample title"
       placeholder="Search by song or sample title"
+      style={{ flex: "1 1 260px", minWidth: 220 }}
       value={value}
       onChange={(event) => onChange(event.currentTarget.value)}
       leftSection={<IconSearch size={18} aria-hidden="true" />}
@@ -127,6 +147,7 @@ export default function SamplesPage() {
   const [showStatusEmoji, setShowStatusEmoji] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const [songSearch, setSongSearch] = useState("");
+  const [reviewFilter, setReviewFilter] = useState("all");
   const [ingestRunning, setIngestRunning] = useState(false);
   const [ingestMessage, setIngestMessage] = useState(null);
   const ingestFinishedRef = useRef(false);
@@ -243,8 +264,11 @@ export default function SamplesPage() {
   }
 
   const filteredSamples = useMemo(
-    () => filterSamplesBySongTitle(filterSamples(samples), songSearch),
-    [filterSamples, samples, songSearch]
+    () => filterSamplesByReview(
+      filterSamplesBySongTitle(filterSamples(samples), songSearch),
+      reviewFilter,
+    ),
+    [filterSamples, reviewFilter, samples, songSearch]
   );
 
   const groups = useMemo(() => {
@@ -337,6 +361,27 @@ export default function SamplesPage() {
       setSamples((current) =>
         current.map((sample) =>
           sample.id === sampleId ? { ...sample, ...updatedSample } : sample,
+        ),
+      );
+      return updatedSample;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function reviewSample(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updatedSample = await samplesRepository.review(sampleId);
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId
+            ? { ...sample, ...updatedSample }
+            : sample,
         ),
       );
       return updatedSample;
@@ -460,27 +505,6 @@ export default function SamplesPage() {
     }
   }
 
-  async function setSampleTriage(sampleId, destination) {
-    setSavingSample(true);
-    setError(null);
-    try {
-      const updatedSample = destination === "inbox"
-        ? await samplesRepository.moveToInbox(sampleId)
-        : await samplesRepository.leaveUnassigned(sampleId);
-      setSamples((current) =>
-        current.map((sample) =>
-          sample.id === sampleId ? updatedSample : sample,
-        ),
-      );
-      return updatedSample;
-    } catch (err) {
-      setError(err.message);
-      throw err;
-    } finally {
-      setSavingSample(false);
-    }
-  }
-
   async function createSongFromSample(sample) {
     setSavingSample(true);
     setError(null);
@@ -493,7 +517,6 @@ export default function SamplesPage() {
             ? {
                 ...item,
                 song: result.song,
-                triaged_at: item.triaged_at ?? new Date().toISOString(),
               }
             : item,
         ),
@@ -512,9 +535,9 @@ export default function SamplesPage() {
     try {
       if (target.type === "group") {
         if (target.groupKey === "inbox") {
-          await setSampleTriage(sourceSampleId, "inbox");
+          await moveSampleToSong(sourceSampleId, null);
         } else if (target.groupKey === "unassigned") {
-          await setSampleTriage(sourceSampleId, "unassigned");
+          await moveSampleToSong(sourceSampleId, null);
         } else {
           await moveSampleToSong(sourceSampleId, target.song);
         }
@@ -527,7 +550,7 @@ export default function SamplesPage() {
             target.sample.id,
           ]);
           setSamples((current) => current.map((sample) =>
-            result.sample_ids.includes(sample.id) ? { ...sample, song: result.song, triaged_at: sample.triaged_at ?? new Date().toISOString() } : sample
+            result.sample_ids.includes(sample.id) ? { ...sample, song: result.song } : sample
           ));
         }
       }
@@ -593,10 +616,49 @@ export default function SamplesPage() {
             </ActionIcon>
           </Group>
 
-          <SongTitleSearch
-            value={songSearch}
-            onChange={setSongSearch}
-          />
+          <Group align="end" wrap="wrap">
+            <SongTitleSearch
+              value={songSearch}
+              onChange={setSongSearch}
+            />
+            <SegmentedControl
+              aria-label="Sample review status"
+              value={reviewFilter}
+              onChange={setReviewFilter}
+              data={[
+                {
+                  label: (
+                    <IconMusic
+                      size={18}
+                      aria-label="Show all samples"
+                      title="Show all samples"
+                    />
+                  ),
+                  value: "all",
+                },
+                {
+                  label: (
+                    <IconMusicCheck
+                      size={18}
+                      aria-label="Show reviewed samples"
+                      title="Show reviewed samples"
+                    />
+                  ),
+                  value: "reviewed",
+                },
+                {
+                  label: (
+                    <IconMusicQuestion
+                      size={18}
+                      aria-label="Show samples not reviewed"
+                      title="Show samples not reviewed"
+                    />
+                  ),
+                  value: "not-reviewed",
+                },
+              ]}
+            />
+          </Group>
 
           {error && <Alert color="red" title="Something went wrong" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
           {ingestMessage && (
@@ -607,7 +669,9 @@ export default function SamplesPage() {
           {groups.length === 0 ? (
             <Paper withBorder radius={0} p="xl">
               <Text c="dimmed" ta="center">
-                {activeFilterCount > 0 || songSearch.trim()
+                {activeFilterCount > 0
+                  || songSearch.trim()
+                  || reviewFilter !== "all"
                   ? "No samples match the current filters."
                   : "No samples have been added yet."}
               </Text>
@@ -674,9 +738,7 @@ export default function SamplesPage() {
         onCreateSong={() =>
           createSongFromSample(selectedSample)
         }
-        onLeaveUnassigned={() =>
-          setSampleTriage(selectedSample.id, "unassigned")
-        }
+        onReview={() => reviewSample(selectedSample.id)}
         onDuplicate={duplicateSample}
         onDelete={deleteSample}
       />

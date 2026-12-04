@@ -15,6 +15,7 @@ from app.models import (
     RecordingSession,
     Sample,
     SampleTag,
+    Song,
     Tag,
     TagCategory,
 )
@@ -1180,6 +1181,94 @@ def test_samples_return_editable_title(client, audio_sample):
     )
     assert sample["title"] == "Verse sketch"
     assert sample["filename"] == "sample.mp3"
+
+
+# Sample review status
+
+
+def test_review_sample_sets_review_timestamp(client, audio_sample, test_database):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+
+    response = client.post(f"/api/samples/{sample_id}/review")
+
+    assert response.status_code == 200
+    assert response.json()["triaged_at"] is not None
+    assert response.json()["reviewed"] is True
+    with TestSessionLocal() as db:
+        reviewed_at = db.get(Sample, sample_id).triaged_at
+        assert reviewed_at is not None
+
+    second_response = client.post(f"/api/samples/{sample_id}/review")
+    assert second_response.status_code == 200
+    assert second_response.json()["triaged_at"] == response.json()["triaged_at"]
+
+
+def test_assignment_does_not_review_sample(client, audio_sample, test_database):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    with TestSessionLocal() as db:
+        song = Song(title="A song")
+        db.add(song)
+        db.commit()
+        db.refresh(song)
+        song_id = song.id
+
+    response = client.patch(
+        f"/api/samples/{sample_id}/song",
+        json={"song_id": song_id},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["song_id"] == song_id
+    assert response.json()["triaged_at"] is None
+    assert response.json()["reviewed"] is False
+    with TestSessionLocal() as db:
+        assert db.get(Sample, sample_id).triaged_at is None
+
+
+def test_legacy_triage_moves_preserve_review_status(
+    client,
+    audio_sample,
+):
+    sample_id, _ = audio_sample
+    client.post(f"/api/samples/{sample_id}/review")
+
+    inbox_response = client.post(f"/api/samples/{sample_id}/triage/inbox")
+    unassigned_response = client.post(
+        f"/api/samples/{sample_id}/triage/unassigned"
+    )
+
+    assert inbox_response.json()["reviewed"] is True
+    assert unassigned_response.json()["reviewed"] is True
+    assert (
+        inbox_response.json()["triaged_at"]
+        == unassigned_response.json()["triaged_at"]
+    )
+
+
+def test_creating_song_does_not_review_sample(client, audio_sample):
+    sample_id, _ = audio_sample
+
+    response = client.post(f"/api/songs/from-sample/{sample_id}")
+
+    assert response.status_code == 200
+    samples_response = client.get("/api/samples")
+    sample = next(item for item in samples_response.json() if item["id"] == sample_id)
+    assert sample["triaged_at"] is None
+    assert sample["reviewed"] is False
+
+
+def test_duplicate_starts_unreviewed(client, audio_sample, test_database):
+    sample_id, _ = audio_sample
+    client.post(f"/api/samples/{sample_id}/review")
+
+    response = client.post(f"/api/samples/{sample_id}/duplicate")
+
+    assert response.status_code == 200
+    assert response.json()["triaged_at"] is None
+    assert response.json()["reviewed"] is False
+    assert response.json()["id"] != sample_id
 
 
 # Editable sample BPM

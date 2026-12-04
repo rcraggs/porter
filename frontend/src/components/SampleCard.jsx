@@ -10,6 +10,7 @@ import {
 } from "@mantine/core";
 import {
   IconInfoCircle,
+  IconMusicQuestion,
   IconPlus,
   IconPlayerPause,
   IconPlayerPlay,
@@ -18,6 +19,7 @@ import {
 import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
 import TagSummary from "./TagSummary";
 import { beatConfidenceColor } from "../utils/confidenceColor";
+import { isSampleReviewed } from "../utils/sampleReview";
 
 
 function formatDuration(seconds) {
@@ -179,6 +181,17 @@ export default function SampleCard({
               >
                 {displayTitle}
               </Text>
+
+              {!isSampleReviewed(sample) && (
+                <IconMusicQuestion
+                  size={18}
+                  stroke={1.8}
+                  color="var(--mantine-color-yellow-7)"
+                  role="img"
+                  aria-label="Not reviewed"
+                  title="Not reviewed"
+                />
+              )}
 
               {recommendation && (
                 <Popover

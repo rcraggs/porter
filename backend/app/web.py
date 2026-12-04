@@ -222,6 +222,7 @@ def serialise_sample(db, sample: Sample) -> dict:
         ),
         "song": serialise_song(db, sample.song) if sample.song else None,
         "triaged_at": sample.triaged_at.isoformat() if sample.triaged_at else None,
+        "reviewed": sample.reviewed,
         "duration_seconds": sample.duration_seconds,
         "preview_start_seconds": sample.preview_start_seconds,
         "preview_end_seconds": sample.preview_end_seconds,
@@ -578,7 +579,6 @@ def duplicate_sample(sample_id: int) -> dict:
             created_at=source.created_at,
             session_id=source.session_id,
             song_id=source.song_id,
-            triaged_at=source.triaged_at,
             duration_seconds=source.duration_seconds,
             preview_start_seconds=source.preview_start_seconds,
             preview_end_seconds=source.preview_end_seconds,
@@ -676,15 +676,33 @@ def assign_sample_to_song(sample_id: int, update: SampleSongUpdate) -> dict:
         if update.song_id is not None and db.get(Song, update.song_id) is None:
             raise HTTPException(status_code=404, detail="Song not found")
         sample.song_id = update.song_id
-        if sample.triaged_at is None:
-            sample.triaged_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(sample)
         return {
             "id": sample.id,
             "song_id": sample.song_id,
-            "triaged_at": sample.triaged_at.isoformat(),
+            "triaged_at": (
+                sample.triaged_at.isoformat()
+                if sample.triaged_at
+                else None
+            ),
+            "reviewed": sample.reviewed,
         }
+
+
+@api_router.post("/samples/{sample_id}/review")
+def review_sample(sample_id: int) -> dict:
+    """Mark a sample as reviewed without changing its song assignment."""
+
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        if sample.triaged_at is None:
+            sample.triaged_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(sample)
+        return serialise_sample(db, sample)
 
 
 @api_router.post("/samples/{sample_id}/triage/unassigned")
@@ -694,8 +712,6 @@ def triage_sample_unassigned(sample_id: int) -> dict:
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
         sample.song_id = None
-        if sample.triaged_at is None:
-            sample.triaged_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -708,7 +724,6 @@ def return_sample_to_inbox(sample_id: int) -> dict:
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
         sample.song_id = None
-        sample.triaged_at = None
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -1283,8 +1298,6 @@ def create_song_from_sample(sample_id: int) -> dict:
         db.add(song)
         db.flush()
         sample.song_id = song.id
-        if sample.triaged_at is None:
-            sample.triaged_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(song)
         return {
@@ -1334,8 +1347,6 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
         db.flush()
         for sample in samples:
             sample.song_id = song.id
-            if sample.triaged_at is None:
-                sample.triaged_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(song)
         return {

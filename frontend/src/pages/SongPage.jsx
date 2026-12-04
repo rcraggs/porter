@@ -159,6 +159,11 @@ export default function SongPage() {
         ? { ...sample, ...updatedSample }
         : sample
     ));
+    setPossibleMatchSamples((current) => current.map((sample) =>
+      sample.id === updatedSample.id
+        ? { ...sample, ...updatedSample }
+        : sample
+    ));
   }
 
   async function updateSample(sampleId, changes) {
@@ -166,6 +171,21 @@ export default function SongPage() {
     setError(null);
     try {
       const updatedSample = await samplesRepository.update(sampleId, changes);
+      replaceSample(updatedSample);
+      return updatedSample;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function reviewSample(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updatedSample = await samplesRepository.review(sampleId);
       replaceSample(updatedSample);
       return updatedSample;
     } catch (err) {
@@ -661,6 +681,7 @@ export default function SongPage() {
           moveSampleToSong(selectedSample.id, null)
         }
         onCreateSong={() => createSongFromSample(selectedSample)}
+        onReview={() => reviewSample(selectedSample.id)}
         onDuplicate={duplicateSample}
         onDelete={deleteSample}
       />

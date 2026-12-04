@@ -38,7 +38,6 @@ export default function SongPicker({
   onAssign,
   onRemove,
   onCreate,
-  onLeaveUnassigned,
 }) {
   const [includeInactive, setIncludeInactive] = useState(false);
   const [possibleSongs, setPossibleSongs] = useState([]);
@@ -129,11 +128,6 @@ export default function SongPicker({
           <Button variant="filled" disabled={busy} onClick={onCreate}>
             Create song
           </Button>
-          {!sample.triaged_at && (
-            <Button variant="light" disabled={busy} onClick={onLeaveUnassigned}>
-              Unassigned
-            </Button>
-          )}
         </Group>
       </Stack>
     </Paper>
