@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Alert,
   Box,
   Button,
   Drawer,
@@ -18,6 +19,7 @@ import {
   IconCopy,
   IconMusicQuestion,
   IconPencil,
+  IconRefresh,
   IconTrash,
   IconCheck,
 } from "@tabler/icons-react";
@@ -78,6 +80,56 @@ export function SampleReviewAction({
   );
 }
 
+export function SampleEditorActions({
+  sample,
+  saving,
+  reanalysing,
+  onDuplicate,
+  onReanalyse,
+  onDelete,
+}) {
+  return (
+    <Group
+      grow
+      p="sm"
+      style={{
+        flexShrink: 0,
+        borderTop: "1px solid var(--mantine-color-gray-4)",
+        background: "var(--mantine-color-body)",
+      }}
+    >
+      <Button
+        color="green"
+        variant="light"
+        leftSection={<IconCopy size={18} />}
+        disabled={saving}
+        onClick={() => onDuplicate(sample)}
+      >
+        Duplicate sample
+      </Button>
+      <Button
+        color="blue"
+        variant="light"
+        leftSection={<IconRefresh size={18} />}
+        disabled={saving || reanalysing}
+        loading={reanalysing}
+        onClick={onReanalyse}
+      >
+        Re-analyse
+      </Button>
+      <Button
+        color="red"
+        variant="light"
+        leftSection={<IconTrash size={18} />}
+        disabled={saving}
+        onClick={onDelete}
+      >
+        Delete sample
+      </Button>
+    </Group>
+  );
+}
+
 export default function SampleEditorDrawer({
   sample,
   opened,
@@ -92,6 +144,8 @@ export default function SampleEditorDrawer({
   onRemoveSong,
   onCreateSong,
   onReview,
+  onConfirmBpm,
+  onReanalyse,
   onDuplicate,
   onDelete,
   onPreviewPlaybackStart,
@@ -101,11 +155,16 @@ export default function SampleEditorDrawer({
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
+  const [reanalyseConfirmationOpen, setReanalyseConfirmationOpen] = useState(false);
+  const [reanalysing, setReanalysing] = useState(false);
+  const [reanalysisResult, setReanalysisResult] = useState(null);
 
   useEffect(() => {
     setEditingTitle(false);
     setTitle(sample?.title?.trim() || sample?.filename || "");
     setNotes(sample?.notes ?? "");
+    setReanalysisResult(null);
+    setReanalyseConfirmationOpen(false);
   }, [sample]);
 
   if (!sample) return null;
@@ -264,17 +323,9 @@ export default function SampleEditorDrawer({
                       variant="subtle"
                       color="green"
                       disabled={saving}
-                      onClick={() =>
-                        onUpdate(sample.id, {
-                          bpm: Math.round(sample.bpm / 10) * 10,
-                        })
-                      }
-                      aria-label={`Confirm BPM ${
-                        Math.round(sample.bpm / 10) * 10
-                      } BPM`}
-                      title={`Confirm ${
-                        Math.round(sample.bpm / 10) * 10
-                      } BPM`}
+                      onClick={() => onConfirmBpm(sample.id)}
+                      aria-label={`Confirm BPM ${sample.bpm} BPM`}
+                      title={`Confirm ${sample.bpm} BPM`}
                     >
                       <IconCheck
                         size={20}
@@ -355,35 +406,88 @@ export default function SampleEditorDrawer({
           </Stack>
         </Box>
 
-        <Group
-          grow
-          p="sm"
+        <SampleEditorActions
+          sample={sample}
+          saving={saving}
+          reanalysing={reanalysing}
+          onDuplicate={onDuplicate}
+          onReanalyse={() => setReanalyseConfirmationOpen(true)}
+          onDelete={() => setDeleteConfirmationOpen(true)}
+        />
+      </Stack>
+
+      <Modal
+        opened={reanalyseConfirmationOpen}
+        onClose={() => setReanalyseConfirmationOpen(false)}
+        title="Re-analyse this sample?"
+        centered
+      >
+        <Stack>
+          <Text>The audio will be analysed again.</Text>
+          <Text size="sm" c="dimmed">
+            Manual or song-inherited BPM will be preserved. Time signature will
+            not be changed.
+          </Text>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              disabled={reanalysing}
+              onClick={() => setReanalyseConfirmationOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              color="blue"
+              leftSection={<IconRefresh size={18} />}
+              loading={reanalysing}
+              onClick={async () => {
+                setReanalysing(true);
+                setReanalysisResult(null);
+                try {
+                  const response = await onReanalyse(sample.id);
+                  setReanalysisResult(response.analysis);
+                  setReanalyseConfirmationOpen(false);
+                } catch (error) {
+                  setReanalysisResult({ analysis_error: error.message });
+                  setReanalyseConfirmationOpen(false);
+                } finally {
+                  setReanalysing(false);
+                }
+              }}
+            >
+              Re-analyse
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      {reanalysisResult && (
+        <Alert
+          color={
+            reanalysisResult.analysis_error
+              ? "red"
+              : reanalysisResult.bpm_preserved_because
+                ? "blue"
+                : "green"
+          }
+          title="Re-analysis complete"
+          withCloseButton
+          onClose={() => setReanalysisResult(null)}
           style={{
-            flexShrink: 0,
-            borderTop: "1px solid var(--mantine-color-gray-4)",
-            background: "var(--mantine-color-body)",
+            position: "absolute",
+            bottom: 72,
+            left: "var(--mantine-spacing-sm)",
+            right: "var(--mantine-spacing-sm)",
+            zIndex: 1,
           }}
         >
-          <Button
-            color="green"
-            variant="light"
-            leftSection={<IconCopy size={18} />}
-            disabled={saving}
-            onClick={() => onDuplicate(sample)}
-          >
-            Duplicate sample
-          </Button>
-          <Button
-            color="red"
-            variant="light"
-            leftSection={<IconTrash size={18} />}
-            disabled={saving}
-            onClick={() => setDeleteConfirmationOpen(true)}
-          >
-            Delete sample
-          </Button>
-        </Group>
-      </Stack>
+          {reanalysisResult.analysis_error
+            ? reanalysisResult.analysis_error
+            : reanalysisResult.bpm_preserved_because
+              ? `Measured: ${reanalysisResult.bpm_detected?.toFixed(1)} BPM. Stored BPM preserved (${reanalysisResult.bpm_preserved_because}).`
+              : `BPM updated: ${reanalysisResult.bpm_detected?.toFixed(1)}`}
+        </Alert>
+      )}
 
       <Modal
         opened={deleteConfirmationOpen}

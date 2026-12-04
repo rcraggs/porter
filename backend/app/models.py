@@ -203,6 +203,7 @@ class Sample(Base):
     preview_end_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     bpm: Mapped[float | None] = mapped_column(Float, nullable=True)
     beat_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bpm_source: Mapped[str | None] = mapped_column(String, nullable=True)
     time_signature: Mapped[str | None] = mapped_column(String, nullable=True)
     version: Mapped[str | None] = mapped_column(String, nullable=True)
     analysis_error: Mapped[str | None] = mapped_column(Text, nullable=True)

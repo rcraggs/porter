@@ -131,9 +131,25 @@ def persist_ingest_batch(
                         created_at=item["created_at"],
                         session_id=recording_session.id,
                         duration_seconds=item.get("duration_seconds"),
-                        bpm=item.get("bpm"),
-                        beat_confidence=item.get("beat_confidence"),
-                        time_signature=item.get("time_signature"),
+                        bpm=(
+                            item.get("bpm")
+                            if item.get("analysis_error") is None
+                            and item.get("bpm") is not None
+                            else None
+                        ),
+                        beat_confidence=(
+                            item.get("beat_confidence")
+                            if item.get("analysis_error") is None
+                            and item.get("bpm") is not None
+                            else None
+                        ),
+                        bpm_source=(
+                            "analysis"
+                            if item.get("analysis_error") is None
+                            and item.get("bpm") is not None
+                            else None
+                        ),
+                        time_signature=None,
                         analysis_error=item.get("analysis_error"),
                     )
                 )

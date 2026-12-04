@@ -126,7 +126,8 @@ def test_persist_ingest_batch_creates_session_and_sample(
         assert sample.duration_seconds == 120.5
         assert sample.bpm == 118.2
         assert sample.beat_confidence == 3.7
-        assert sample.time_signature == "4/4"
+        assert sample.bpm_source == "analysis"
+        assert sample.time_signature is None
         assert sample.analysis_error is None
         assert sample.triaged_at is None
         assert sample.reviewed is False
@@ -246,6 +247,7 @@ def test_analysis_error_is_persisted(
 
         assert stored_sample.bpm is None
         assert stored_sample.beat_confidence is None
+        assert stored_sample.bpm_source is None
         assert stored_sample.time_signature is None
         assert stored_sample.analysis_error == (
             "RuntimeError: cannot decode"

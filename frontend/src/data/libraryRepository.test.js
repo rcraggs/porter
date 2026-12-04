@@ -8,7 +8,13 @@ import { songsRepository } from "./songsRepository";
 import { tagsRepository } from "./tagsRepository";
 
 const samples = [
-  { id: 10, filename: "verse.mp3", title: "Verse", song: { id: 1, title: "Apples" } },
+  {
+    id: 10,
+    filename: "verse.mp3",
+    title: "Verse",
+    song: { id: 1, title: "Apples" },
+    bpm_source: "manual",
+  },
   { id: 11, filename: "chorus.mp3", title: "Chorus", song: { id: 1, title: "Apples" } },
   { id: 12, filename: "loose.mp3", title: "Loose", song: null },
 ];
@@ -125,5 +131,26 @@ describe("libraryRepository", () => {
       status: 404,
       message: "This song is not available in the offline library.",
     });
+  });
+
+  it("preserves bpm_source without rejecting older cached samples", async () => {
+    const olderSample = {
+      id: 13,
+      filename: "legacy.mp3",
+      title: "Legacy",
+      song: null,
+    };
+    await replaceLibrarySnapshot({
+      samples: [samples[0], olderSample],
+      songs,
+      tagCategories,
+    });
+
+    const cached = await readLibrarySnapshot();
+
+    expect(cached.samples.find((sample) => sample.id === 10).bpm_source)
+      .toBe("manual");
+    expect(cached.samples.find((sample) => sample.id === 13).bpm_source)
+      .toBeUndefined();
   });
 });

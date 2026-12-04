@@ -32,9 +32,17 @@ from app.preview import PreviewRangeError, validate_preview_range
 from app.paths import resolve_library_path
 from app.membership_matching import score_membership
 from app.creative_suggestions import time_signature_matches
+from app.analyse import BPMWorkerError, analyse_bpm_batch
 
 
-app = FastAPI(title="Music Samples")
+app = FastAPI(
+    title="Music Samples",
+    telemetry={
+        "tracing": False,
+        "metrics": False,
+        "logs": False,
+    },
+)
 api_router = APIRouter(prefix="/api")
 app.include_router(tag_admin_router)
 
@@ -228,6 +236,7 @@ def serialise_sample(db, sample: Sample) -> dict:
         "preview_end_seconds": sample.preview_end_seconds,
         "bpm": sample.bpm,
         "beat_confidence": sample.beat_confidence,
+        "bpm_source": sample.bpm_source,
         "time_signature": sample.time_signature,
         "version": sample.version,
         "analysis_error": sample.analysis_error,
@@ -452,6 +461,7 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         if "bpm" in fields_set:
             if (
                 update.bpm is not None
+                and update.bpm != sample.bpm
                 and update.bpm not in SAMPLE_BPM_VALUES
             ):
                 raise HTTPException(
@@ -467,6 +477,7 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
 
             sample.bpm = update.bpm
             sample.beat_confidence = None
+            sample.bpm_source = "manual" if update.bpm is not None else None
 
         if "time_signature" in fields_set:
             sample.time_signature = update.time_signature
@@ -529,6 +540,24 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
         return serialise_sample(db, sample)
 
 
+@api_router.post("/samples/{sample_id}/confirm-bpm")
+def confirm_sample_bpm(sample_id: int) -> dict:
+    """Make the sample's current analysed BPM user-authoritative."""
+
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        if sample.bpm is None:
+            raise HTTPException(status_code=400, detail="Sample has no BPM to confirm")
+
+        sample.bpm_source = "manual"
+        sample.beat_confidence = None
+        db.commit()
+        db.refresh(sample)
+        return serialise_sample(db, sample)
+
+
 @api_router.post("/samples/{sample_id}/inherit-song-metadata")
 def inherit_sample_song_metadata(sample_id: int, request: SongMetadataInheritanceRequest) -> dict:
     with SessionLocal() as db:
@@ -540,11 +569,161 @@ def inherit_sample_song_metadata(sample_id: int, request: SongMetadataInheritanc
         if request.bpm and sample.song.bpm is not None:
             sample.bpm = sample.song.bpm
             sample.beat_confidence = None
+            sample.bpm_source = "song"
         if request.time_signature and sample.song.time_signature not in (None, "", "Unknown"):
             sample.time_signature = sample.song.time_signature
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
+
+
+def _apply_reanalysis(db, result: dict) -> tuple[Sample | None, dict]:
+    """Apply one completed worker result to the latest sample state."""
+
+    sample = db.get(Sample, result["sample_id"])
+    analysis_error = result["analysis_error"]
+    if sample is None:
+        return None, {
+            "bpm_detected": result.get("bpm"),
+            "beat_confidence_detected": result.get("beat_confidence"),
+            "bpm_updated": False,
+            "bpm_preserved_because": None,
+            "analysis_error": "Sample no longer exists",
+        }
+    if analysis_error is not None:
+        return sample, {
+            "bpm_detected": result.get("bpm"),
+            "beat_confidence_detected": result.get("beat_confidence"),
+            "bpm_updated": False,
+            "bpm_preserved_because": None,
+            "analysis_error": analysis_error,
+        }
+
+    preserved_because = None
+    if sample.bpm_source not in (None, "analysis"):
+        preserved_because = sample.bpm_source
+    else:
+        sample.bpm = result["bpm"]
+        sample.beat_confidence = result["beat_confidence"]
+        sample.bpm_source = "analysis"
+        sample.analysis_error = None
+
+    return sample, {
+        "bpm_detected": result["bpm"],
+        "beat_confidence_detected": result["beat_confidence"],
+        "bpm_updated": preserved_because is None,
+        "bpm_preserved_because": preserved_because,
+        "analysis_error": None,
+    }
+
+
+def _run_bpm_reanalysis(files: list[dict]) -> list[dict]:
+    if not files:
+        return []
+    try:
+        return analyse_bpm_batch(files)
+    except BPMWorkerError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@api_router.post("/samples/{sample_id}/reanalyse")
+def reanalyse_sample(sample_id: int) -> dict:
+    """Reanalyse one sample without replacing protected BPM metadata."""
+
+    with SessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        try:
+            path = resolve_library_path(sample.path)
+        except ValueError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Audio file not found")
+        work = [{"sample_id": sample.id, "path": str(path)}]
+
+    result = _run_bpm_reanalysis(work)[0]
+
+    with SessionLocal() as db:
+        sample, analysis = _apply_reanalysis(db, result)
+        if sample is None:
+            raise HTTPException(status_code=404, detail="Sample no longer exists")
+        db.commit()
+        db.refresh(sample)
+        return {
+            "sample": serialise_sample(db, sample),
+            "analysis": analysis,
+        }
+
+
+@api_router.post("/samples/reanalyse")
+def reanalyse_all_samples() -> dict:
+    """Reanalyse the library in one BPM-worker batch."""
+
+    work = []
+    failures = []
+    with SessionLocal() as db:
+        samples = list(
+            db.scalars(select(Sample).order_by(Sample.id)).all()
+        )
+        total = len(samples)
+        for sample in samples:
+            try:
+                path = resolve_library_path(sample.path)
+            except ValueError as exc:
+                failures.append({"sample_id": sample.id, "error": str(exc)})
+                continue
+            if not path.is_file():
+                failures.append(
+                    {"sample_id": sample.id, "error": "Audio file not found"}
+                )
+                continue
+            work.append({"sample_id": sample.id, "path": str(path)})
+
+    results = _run_bpm_reanalysis(work)
+    analysed = 0
+    bpm_updated = 0
+    manual_bpm_preserved = 0
+    song_bpm_preserved = 0
+
+    with SessionLocal() as db:
+        for result in results:
+            sample, analysis = _apply_reanalysis(db, result)
+            if sample is None:
+                failures.append(
+                    {
+                        "sample_id": result["sample_id"],
+                        "error": analysis["analysis_error"],
+                    }
+                )
+                continue
+            if analysis["analysis_error"] is not None:
+                failures.append(
+                    {
+                        "sample_id": result["sample_id"],
+                        "error": analysis["analysis_error"],
+                    }
+                )
+                continue
+
+            analysed += 1
+            if analysis["bpm_updated"]:
+                bpm_updated += 1
+            elif analysis["bpm_preserved_because"] == "manual":
+                manual_bpm_preserved += 1
+            elif analysis["bpm_preserved_because"] == "song":
+                song_bpm_preserved += 1
+        db.commit()
+
+    return {
+        "total": total,
+        "analysed": analysed,
+        "failed": len(failures),
+        "bpm_updated": bpm_updated,
+        "manual_bpm_preserved": manual_bpm_preserved,
+        "song_bpm_preserved": song_bpm_preserved,
+        "failures": failures,
+    }
 
 
 @api_router.post("/samples/{sample_id}/duplicate")
@@ -584,6 +763,7 @@ def duplicate_sample(sample_id: int) -> dict:
             preview_end_seconds=source.preview_end_seconds,
             bpm=source.bpm,
             beat_confidence=source.beat_confidence,
+            bpm_source=source.bpm_source,
             time_signature=source.time_signature,
             version=source.version,
             analysis_error=source.analysis_error,
@@ -785,9 +965,14 @@ def apply_song_metadata_to_samples(song_id: int, request: SongMetadataInheritanc
         updated_ids = set()
         for sample in samples:
             if request.bpm and song.bpm is not None:
-                if sample.bpm != song.bpm or sample.beat_confidence is not None:
+                if (
+                    sample.bpm != song.bpm
+                    or sample.bpm_source != "song"
+                    or sample.beat_confidence is not None
+                ):
                     sample.bpm = song.bpm
                     sample.beat_confidence = None
+                    sample.bpm_source = "song"
                     bpm_updated += 1
                     updated_ids.add(sample.id)
             if request.time_signature and song.time_signature not in (None, "", "Unknown"):

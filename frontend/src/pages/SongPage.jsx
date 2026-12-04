@@ -202,6 +202,36 @@ export default function SongPage() {
     }
   }
 
+  async function reanalyseSample(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await samplesRepository.reanalyse(sampleId);
+      replaceSample(response.sample);
+      return response;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function confirmSampleBpm(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updatedSample = await samplesRepository.confirmBpm(sampleId);
+      replaceSample(updatedSample);
+      return updatedSample;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
   async function refreshSongData() {
     const [detail, matches] = await Promise.all([
       songsRepository.get(songId),
@@ -686,6 +716,8 @@ export default function SongPage() {
         }
         onCreateSong={() => createSongFromSample(selectedSample)}
         onReview={() => reviewSample(selectedSample.id)}
+        onConfirmBpm={confirmSampleBpm}
+        onReanalyse={reanalyseSample}
         onDuplicate={duplicateSample}
         onDelete={deleteSample}
       />

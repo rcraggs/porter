@@ -4,10 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import SampleCard from "../components/SampleCard";
-import { SampleReviewAction } from "../components/SampleEditorDrawer";
+import {
+  SampleEditorActions,
+  SampleReviewAction,
+} from "../components/SampleEditorDrawer";
 import {
   filterSamplesBySongTitle,
   filterSamplesByReview,
+  BulkReanalysisActions,
   SongTitleSearch,
 } from "./SamplesPage";
 
@@ -201,5 +205,119 @@ describe("review indicators", () => {
     expect(onUpdate.mock.invocationCallOrder[0]).toBeLessThan(
       onReview.mock.invocationCallOrder[0],
     );
+  });
+});
+
+describe("SampleEditorActions", () => {
+  it("places a non-destructive Re-analyse action next to Delete", () => {
+    const onReanalyse = vi.fn();
+    const view = render(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(SampleEditorActions, {
+          sample: samples[0],
+          saving: false,
+          reanalysing: false,
+          onDuplicate: vi.fn(),
+          onReanalyse,
+          onDelete: vi.fn(),
+        }),
+      ),
+    );
+
+    const buttons = within(view.container).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Duplicate sample",
+      "Re-analyse",
+      "Delete sample",
+    ]);
+    const reanalyse = within(view.container).getByRole("button", {
+      name: "Re-analyse",
+    });
+    expect(reanalyse.getAttribute("style")).toContain(
+      "--button-color: var(--mantine-color-blue-light-color)",
+    );
+    reanalyse.click();
+    expect(onReanalyse).toHaveBeenCalledOnce();
+  });
+
+  it("prevents a second re-analysis while one is running", () => {
+    const view = render(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(SampleEditorActions, {
+          sample: samples[0],
+          saving: false,
+          reanalysing: true,
+          onDuplicate: vi.fn(),
+          onReanalyse: vi.fn(),
+          onDelete: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(
+      within(view.container).getByRole("button", { name: "Re-analyse" })
+        .disabled,
+    ).toBe(true);
+  });
+});
+
+describe("BulkReanalysisActions", () => {
+  it("shows Tags and Re-analyse together and confirms the bulk action", async () => {
+    const user = userEvent.setup();
+    const onReanalyse = vi.fn().mockResolvedValue(true);
+    const onManageTags = vi.fn();
+    const view = render(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(BulkReanalysisActions, {
+          sampleCount: 74,
+          running: false,
+          onManageTags,
+          onReanalyse,
+        }),
+      ),
+    );
+
+    await user.click(within(view.container).getByRole("button", { name: "Tags" }));
+    expect(onManageTags).toHaveBeenCalledOnce();
+
+    await user.click(
+      within(view.container).getByRole("button", { name: "Re-analyse" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Re-analyse all samples?" }),
+    ).toBeTruthy();
+    expect(screen.getByText("74 samples will be analysed again.")).toBeTruthy();
+
+    await user.click(
+      within(screen.getByRole("dialog"))
+        .getByRole("button", { name: "Re-analyse" }),
+    );
+    expect(onReanalyse).toHaveBeenCalledOnce();
+  });
+
+  it("prevents duplicate bulk submissions while running", () => {
+    const view = render(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(BulkReanalysisActions, {
+          sampleCount: 2,
+          running: true,
+          onManageTags: vi.fn(),
+          onReanalyse: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(
+      within(view.container).getByRole("button", { name: "Re-analyse" })
+        .disabled,
+    ).toBe(true);
   });
 });

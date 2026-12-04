@@ -57,6 +57,27 @@ export const samplesRepository = {
     });
   },
 
+  confirmBpm(sampleId, { signal } = {}) {
+    return request(`/api/samples/${sampleId}/confirm-bpm`, {
+      method: "POST",
+      signal,
+    });
+  },
+
+  reanalyse(sampleId, { signal } = {}) {
+    return request(`/api/samples/${sampleId}/reanalyse`, {
+      method: "POST",
+      signal,
+    });
+  },
+
+  reanalyseAll({ signal } = {}) {
+    return request("/api/samples/reanalyse", {
+      method: "POST",
+      signal,
+    });
+  },
+
   moveToInbox(sampleId, { signal } = {}) {
     return request(`/api/samples/${sampleId}/triage/inbox`, {
       method: "POST",

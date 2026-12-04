@@ -18,6 +18,7 @@ import {
   Drawer,
   Group,
   Loader,
+  Modal,
   Paper,
   SegmentedControl,
   Stack,
@@ -31,6 +32,7 @@ import {
   IconMusic,
   IconMusicCheck,
   IconMusicQuestion,
+  IconRefresh,
   IconSearch,
   IconSettings,
   IconX,
@@ -126,6 +128,72 @@ export function SongTitleSearch({ value, onChange }) {
   );
 }
 
+export function BulkReanalysisActions({
+  sampleCount,
+  running,
+  onManageTags,
+  onReanalyse,
+}) {
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
+
+  return (
+    <>
+      <Group gap="xs" grow>
+        <Button variant="light" onClick={onManageTags}>
+          Tags
+        </Button>
+        <Button
+          variant="light"
+          leftSection={<IconRefresh size={18} />}
+          loading={running}
+          disabled={running}
+          onClick={() => setConfirmationOpen(true)}
+        >
+          Re-analyse
+        </Button>
+      </Group>
+      <Modal
+        opened={confirmationOpen}
+        onClose={() => {
+          if (!running) setConfirmationOpen(false);
+        }}
+        title="Re-analyse all samples?"
+        centered
+      >
+        <Stack>
+          <Text>{sampleCount} samples will be analysed again.</Text>
+          <Text size="sm" c="dimmed">
+            Automatically analysed BPM values may be updated. Manual BPM values
+            and BPM inherited from songs will be preserved. Time signatures will
+            not be changed.
+          </Text>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              disabled={running}
+              onClick={() => setConfirmationOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              leftSection={<IconRefresh size={18} />}
+              loading={running}
+              disabled={running}
+              onClick={async () => {
+                if (running) return;
+                await onReanalyse();
+                setConfirmationOpen(false);
+              }}
+            >
+              Re-analyse
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </>
+  );
+}
+
 export default function SamplesPage() {
   const navigate = useNavigate();
   const { filterSamples, activeFilterCount } = useSampleFilters();
@@ -148,6 +216,9 @@ export default function SamplesPage() {
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const [songSearch, setSongSearch] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
+  const [bulkReanalysing, setBulkReanalysing] = useState(false);
+  const [bulkReanalysisMessage, setBulkReanalysisMessage] = useState(null);
+  const [bulkReanalysisError, setBulkReanalysisError] = useState(null);
   const [ingestRunning, setIngestRunning] = useState(false);
   const [ingestMessage, setIngestMessage] = useState(null);
   const ingestFinishedRef = useRef(false);
@@ -390,6 +461,69 @@ export default function SamplesPage() {
       throw err;
     } finally {
       setSavingSample(false);
+    }
+  }
+
+  async function reanalyseSample(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const response = await samplesRepository.reanalyse(sampleId);
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId
+            ? { ...sample, ...response.sample }
+            : sample,
+        ),
+      );
+      return response;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function confirmSampleBpm(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updatedSample = await samplesRepository.confirmBpm(sampleId);
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId
+            ? { ...sample, ...updatedSample }
+            : sample,
+        ),
+      );
+      return updatedSample;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function reanalyseAllSamples() {
+    if (bulkReanalysing) return;
+    setBulkReanalysing(true);
+    setError(null);
+    setBulkReanalysisMessage(null);
+    setBulkReanalysisError(null);
+    try {
+      const summary = await samplesRepository.reanalyseAll();
+      setBulkReanalysisMessage(
+        `Re-analysis complete: ${summary.analysed} analysed, ${summary.bpm_updated} BPM values updated, ${summary.failed} failed.`,
+      );
+      await refreshSamplesAndSongs();
+      return true;
+    } catch (err) {
+      setError(err.message);
+      setBulkReanalysisError(err.message);
+    } finally {
+      setBulkReanalysing(false);
     }
   }
 
@@ -739,6 +873,8 @@ export default function SamplesPage() {
           createSongFromSample(selectedSample)
         }
         onReview={() => reviewSample(selectedSample.id)}
+        onConfirmBpm={confirmSampleBpm}
+        onReanalyse={reanalyseSample}
         onDuplicate={duplicateSample}
         onDelete={deleteSample}
       />
@@ -794,6 +930,15 @@ export default function SamplesPage() {
           </Stack>
           <Stack gap="sm" hidden={!serverAvailable}>
             <Title order={3} size="h5">Administration</Title>
+            <BulkReanalysisActions
+              sampleCount={samples.length}
+              running={bulkReanalysing}
+              onManageTags={() => {
+                setControlsOpened(false);
+                navigate("/tags");
+              }}
+              onReanalyse={reanalyseAllSamples}
+            />
             <Group gap="xs" grow>
               <Button
                 onClick={startIngest}
@@ -802,15 +947,6 @@ export default function SamplesPage() {
               >
                 {ingestRunning ? "Ingesting…" : "Ingest"}
               </Button>
-              <Button
-                variant="light"
-                onClick={() => {
-                  setControlsOpened(false);
-                  navigate("/tags");
-                }}
-              >
-                Manage Tags
-              </Button>
             </Group>
           </Stack>
           <OfflineStoragePanel />
@@ -818,6 +954,41 @@ export default function SamplesPage() {
         </Stack>
 
       </Drawer>
+
+      {bulkReanalysisMessage && (
+        <Alert
+          color="green"
+          title="Re-analysis complete"
+          withCloseButton
+          onClose={() => setBulkReanalysisMessage(null)}
+          style={{
+            position: "fixed",
+            right: "var(--mantine-spacing-md)",
+            bottom: "var(--mantine-spacing-md)",
+            left: "var(--mantine-spacing-md)",
+            zIndex: 300,
+          }}
+        >
+          {bulkReanalysisMessage}
+        </Alert>
+      )}
+      {bulkReanalysisError && (
+        <Alert
+          color="red"
+          title="Re-analysis failed"
+          withCloseButton
+          onClose={() => setBulkReanalysisError(null)}
+          style={{
+            position: "fixed",
+            right: "var(--mantine-spacing-md)",
+            bottom: "var(--mantine-spacing-md)",
+            left: "var(--mantine-spacing-md)",
+            zIndex: 300,
+          }}
+        >
+          {bulkReanalysisError}
+        </Alert>
+      )}
     </>
   );
 }
