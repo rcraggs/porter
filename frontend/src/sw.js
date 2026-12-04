@@ -19,7 +19,7 @@ precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(
   ({ url }) => /^\/samples\/\d+\/audio$/.test(url.pathname),
   new CacheFirst({
-    cacheName: "song-ideas-audio-v1",
+    cacheName: "song-ideas-audio-v3",
     plugins: [new RangeRequestsPlugin()],
   }),
   "GET",

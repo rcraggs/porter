@@ -88,7 +88,7 @@ describe("audio eligibility", () => {
 describe("audio synchronisation", () => {
   it("downloads missing eligible audio and removes obsolete cached audio", async () => {
     await memoryCache.put(
-      new Request("http://localhost/samples/99/audio?v=old"),
+      new Request("http://localhost/api/samples/99/audio?v=old"),
       new Response("obsolete", { headers: { "content-length": "8" } }),
     );
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (request) =>
@@ -110,7 +110,7 @@ describe("audio synchronisation", () => {
     expect(result.requiredCount).toBe(2);
     expect(result.cachedCount).toBe(2);
     expect(result.failedCount).toBe(0);
-    expect(await memoryCache.match("http://localhost/samples/99/audio?v=old")).toBeUndefined();
+    expect(await memoryCache.match("http://localhost/api/samples/99/audio?v=old")).toBeUndefined();
   });
 
   it("replaces an old audio version when the same sample ID points to new content", async () => {
