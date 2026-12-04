@@ -86,6 +86,26 @@ class WorkerTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     worker._extract_range(audio, 100, start, end)
 
+    def test_missing_end_uses_decoded_audio_duration(self):
+        audio = np.ones(150, dtype=np.float32)
+
+        extracted = worker._extract_range(audio, 100, 0, None)
+
+        self.assertEqual(len(extracted), 150)
+
+    def test_explicit_end_beyond_decoded_duration_is_rejected(self):
+        audio = np.ones(150, dtype=np.float32)
+
+        with self.assertRaisesRegex(ValueError, "exceeds the audio duration"):
+            worker._extract_range(audio, 100, 0, 1.55)
+
+    def test_valid_explicit_range_only_returns_requested_frames(self):
+        audio = np.arange(200, dtype=np.float32)
+
+        extracted = worker._extract_range(audio, 100, 0.5, 1.5)
+
+        np.testing.assert_array_equal(extracted, audio[50:150])
+
     def test_silence_and_too_short_material_are_loudness_failures(self):
         silence = self.pcm("silence.wav", np.zeros(1000))
         short = self.pcm("short.wav", np.full(10, 0.1))

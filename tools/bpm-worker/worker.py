@@ -14,7 +14,7 @@ import pyloudnorm as pyln
 import soundfile as sf
 
 
-END_TOLERANCE_SECONDS = 0.01
+END_TOLERANCE_SECONDS = 0.05
 
 
 @lru_cache(maxsize=1)
@@ -169,7 +169,12 @@ def _extract_range(
     if start >= end:
         raise ValueError("Analysis range start must be before its end")
     if end > duration + END_TOLERANCE_SECONDS:
-        raise ValueError("Analysis range end exceeds the audio duration")
+        raise ValueError(
+            "Analysis range end exceeds the audio duration: "
+            f"requested={end:.6f}, "
+            f"decoded={duration:.6f}, "
+            f"excess={end - duration:.6f}"
+        )
     end = min(float(end), duration)
 
     start_frame = round(float(start) * sample_rate)

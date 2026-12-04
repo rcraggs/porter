@@ -676,12 +676,7 @@ def _effective_range(sample: Sample) -> tuple[float, float | None]:
         if sample.preview_start_seconds is not None
         else 0.0
     )
-    end = (
-        sample.preview_end_seconds
-        if sample.preview_end_seconds is not None
-        else sample.duration_seconds
-    )
-    return start, end
+    return start, sample.preview_end_seconds
 
 
 def _capture_reanalysis_work(samples: list[Sample]) -> tuple[list[dict], list[dict]]:

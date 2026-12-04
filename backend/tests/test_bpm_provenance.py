@@ -12,6 +12,7 @@ import app.web as web
 from app.analyse import BPMWorkerError
 from app.database import Base
 from app.models import Sample, Song
+from app.web import _effective_range
 
 
 @pytest.fixture
@@ -308,6 +309,71 @@ def test_single_reanalysis_refreshes_loudness_from_current_range(
     assert body["sample"]["time_signature"] == "6/8"
     assert body["analysis"]["bpm_analysis_error"] == "ValueError: no beats"
     assert body["analysis"]["loudness_updated"] is True
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        (None, None, (0.0, None)),
+        (2.5, None, (2.5, None)),
+        (None, 8.0, (0.0, 8.0)),
+        (2.5, 8.0, (2.5, 8.0)),
+    ],
+)
+def test_effective_reanalysis_range_preserves_explicit_boundaries(
+    start,
+    end,
+    expected,
+):
+    sample = Sample(
+        filename="range.wav",
+        path="range.wav",
+        created_at=datetime.now(timezone.utc),
+        duration_seconds=20.0,
+        preview_start_seconds=start,
+        preview_end_seconds=end,
+    )
+
+    assert _effective_range(sample) == expected
+
+
+def test_missing_preview_end_uses_worker_decoded_duration(
+    client,
+    database,
+    monkeypatch,
+):
+    Session, library = database
+    sample_id = add_sample(
+        Session,
+        library,
+        "stored-duration-long.wav",
+        source="analysis",
+    )
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        sample.duration_seconds = 20.0
+        sample.preview_end_seconds = None
+        db.commit()
+
+    def analyse(files):
+        assert files[0]["end_seconds"] is None
+        return [{
+            **files[0],
+            "duration_seconds": 15.0,
+            "bpm": 120.0,
+            "beat_confidence": 0.9,
+            "bpm_analysis_error": None,
+            "loudness_lufs": -20.5,
+            "loudness_analysis_error": None,
+        }]
+
+    monkeypatch.setattr(web, "analyse_bpm_batch", analyse)
+
+    response = client.post(f"/api/samples/{sample_id}/reanalyse")
+
+    assert response.status_code == 200
+    assert response.json()["sample"]["bpm"] == 120.0
+    assert response.json()["sample"]["loudness_lufs"] == -20.5
 
 
 def test_reanalysis_failure_preserves_applicable_loudness(
