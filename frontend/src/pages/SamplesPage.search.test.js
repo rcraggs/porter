@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import SampleCard from "../components/SampleCard";
+import { hasValidLoudness } from "../components/SamplePreviewEditor";
 import {
   SampleEditorActions,
   SampleReviewAction,
@@ -148,6 +149,14 @@ describe("review indicators", () => {
     );
 
     expect(screen.queryByLabelText("Not reviewed")).toBeNull();
+  });
+
+  describe("hasValidLoudness", () => {
+    it("hides the waveform indicator when loudness is cleared", () => {
+      expect(hasValidLoudness({ loudness_lufs: -23.4 })).toBe(true);
+      expect(hasValidLoudness({ loudness_lufs: null })).toBe(false);
+      expect(hasValidLoudness({ loudness_lufs: undefined })).toBe(false);
+    });
   });
 
   it("marks a sample reviewed from the drawer action", async () => {

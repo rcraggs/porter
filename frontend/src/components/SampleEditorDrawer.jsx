@@ -37,12 +37,12 @@ const TIME_SIGNATURE_OPTIONS = [
   "2/4",
   {
     value: "unknown",
-    label: "Unknown",
+    label: "??",
   },
 ];
 const SAMPLE_BPM_OPTIONS = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
-].map((value) => ({ value: String(value), label: `${value} BPM` }));
+].map((value) => ({ value: String(value), label: String(value) }));
 
 export function SampleReviewAction({
   sample,
@@ -158,6 +158,7 @@ export default function SampleEditorDrawer({
   const [reanalyseConfirmationOpen, setReanalyseConfirmationOpen] = useState(false);
   const [reanalysing, setReanalysing] = useState(false);
   const [reanalysisResult, setReanalysisResult] = useState(null);
+  const [tapTempoActive, setTapTempoActive] = useState(false);
 
   useEffect(() => {
     setEditingTitle(false);
@@ -165,6 +166,7 @@ export default function SampleEditorDrawer({
     setNotes(sample?.notes ?? "");
     setReanalysisResult(null);
     setReanalyseConfirmationOpen(false);
+    setTapTempoActive(false);
   }, [sample]);
 
   if (!sample) return null;
@@ -279,7 +281,7 @@ export default function SampleEditorDrawer({
               stopPlaybackToken={stopPreviewPlaybackToken}
             />
 
-            <Box className="sample-controls-grid">
+            <Box className={`sample-controls-grid ${tapTempoActive ? "tap-tempo-active" : ""}`}>
               <Box className="sample-controls-tap">
                 <TapTempo
                   key={sample.id}
@@ -288,6 +290,7 @@ export default function SampleEditorDrawer({
                   onApply={(value) =>
                     onUpdate(sample.id, { bpm: value })
                   }
+                  onActiveChange={setTapTempoActive}
                 />
               </Box>
                 <Group
@@ -351,6 +354,7 @@ export default function SampleEditorDrawer({
                   )}
                 </Group>
 
+                {!tapTempoActive && (
                 <Group
                   className="sample-controls-time-signature"
                   gap={4}
@@ -391,6 +395,7 @@ export default function SampleEditorDrawer({
                       </ActionIcon>
                     )}
                 </Group>
+                )}
               <Textarea
                 className="sample-controls-notes"
                 label="Notes"

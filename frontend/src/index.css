@@ -241,12 +241,19 @@ button {
   display: grid;
   grid-template-columns:
     200px
-    minmax(150px, 200px)
-    75px
+    130px
+    110px
     minmax(0, 1fr);
   gap: 8px;
   align-items: end;
   width: 100%;
+}
+
+.sample-controls-grid.tap-tempo-active {
+  grid-template-columns:
+    200px
+    140px
+    minmax(0, 1fr);
 }
 
 .sample-controls-grid > *,
@@ -332,9 +339,15 @@ button {
   .sample-controls-grid {
     grid-template-columns:
       minmax(132px, 1.1fr)
-      minmax(150px, 200px)
-      75px;
+      140px
+      140px;
     gap: 6px;
+  }
+
+  .sample-controls-grid.tap-tempo-active {
+    grid-template-columns:
+      minmax(132px, 1.1fr)
+      140px;
   }
 
   .sample-controls-notes {
@@ -349,9 +362,14 @@ button {
 @media (max-width: 24em) {
   .sample-controls-grid {
     grid-template-columns:
-      minmax(150px, 200px)
-      75px;
+      140px
+      140px;
     gap: 2px;
+  }
+
+  .sample-controls-grid.tap-tempo-active {
+    grid-template-columns:
+      140px;
   }
 
   .sample-controls-tap {

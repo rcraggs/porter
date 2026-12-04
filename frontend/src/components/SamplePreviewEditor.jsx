@@ -13,6 +13,11 @@ import { samplesRepository } from "../data/samplesRepository";
 import { useSamplePlayer } from "../audio/useSamplePlayer";
 import { effectivePreviewRange, rangesEqual, roundPreviewTime } from "../audio/previewRange";
 
+export function hasValidLoudness(sample) {
+  return sample?.loudness_lufs != null
+    && Number.isFinite(Number(sample.loudness_lufs));
+}
+
 export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
   const player = useSamplePlayer();
   const containerRef = useRef(null);
@@ -149,7 +154,7 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
       </Stack>
       <div ref={containerRef} style={{ border: "1px solid #a7a7a3", background: "#fff",
         height: 58, overflow: "hidden", flex: 1, minWidth: 0 }} />
-      {Number.isFinite(Number(sample.loudness_lufs)) && (
+      {hasValidLoudness(sample) && (
         <IconSpeakerphone
           size={20}
           stroke={1.8}

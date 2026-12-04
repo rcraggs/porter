@@ -16,6 +16,7 @@ const NEW_MEASUREMENT_GAP_MS = 3000;
 export default function TapTempo({
   options,
   onApply,
+  onActiveChange,
   disabled = false,
 }) {
   const lastTapRef = useRef(null);
@@ -29,6 +30,7 @@ export default function TapTempo({
     intervalsRef.current = [];
     setBpm(null);
     setHasTap(false);
+    onActiveChange?.(false);
   }
 
   function tap() {
@@ -36,6 +38,7 @@ export default function TapTempo({
     const previous = lastTapRef.current;
     lastTapRef.current = now;
     setHasTap(true);
+    onActiveChange?.(true);
     if (previous == null || now - previous > NEW_MEASUREMENT_GAP_MS) {
       intervalsRef.current = [];
       setBpm(null);
@@ -55,16 +58,6 @@ export default function TapTempo({
       wrap="nowrap"
       align="flex-end"
     >
-      <Text
-        size="sm"
-        fw={700}
-        ta="center"
-        c={bpm == null ? "dimmed" : undefined}
-        className="tap-tempo-value"
-        aria-live="polite"
-      >
-        {bpm == null ? "--" : bpm.toFixed(1)}
-      </Text>
       <ActionIcon
         className="tap-tempo-action"
         size={36}
@@ -92,33 +85,50 @@ export default function TapTempo({
       >
         <IconHandFinger size={19} stroke={1.8} aria-hidden="true" />
       </ActionIcon>
-      <ActionIcon
-        className="tap-tempo-action"
-        size={36}
-        variant="subtle"
-        color="gray"
-        disabled={disabled || !hasTap}
-        onClick={reset}
-        aria-label="Reset tap tempo"
-        title="Reset tap tempo"
+      <Text
+        size="sm"
+        fw={700}
+        ta="center"
+        c={bpm == null ? "dimmed" : undefined}
+        className="tap-tempo-value"
+        aria-live="polite"
       >
-        <IconRotate size={18} stroke={1.8} aria-hidden="true" />
-      </ActionIcon>
-      <ActionIcon
-        className="tap-tempo-action"
-        size={36}
-        variant="light"
-        color="blue"
-        disabled={disabled || bpm == null}
-        onClick={() => {
-          const selected = closestBpmOption(bpm, options);
-          if (selected != null) onApply(selected);
-        }}
-        aria-label="Apply tapped BPM"
-        title="Apply tapped BPM"
-      >
-        <IconArrowRight size={19} stroke={1.8} aria-hidden="true" />
-      </ActionIcon>
+        {bpm == null ? "--" : bpm.toFixed(1)}
+      </Text>
+      {hasTap && (
+        <>
+          <ActionIcon
+            className="tap-tempo-action"
+            size={36}
+            variant="subtle"
+            color="gray"
+            disabled={disabled}
+            onClick={reset}
+            aria-label="Reset tap tempo"
+            title="Reset tap tempo"
+          >
+            <IconRotate size={18} stroke={1.8} aria-hidden="true" />
+          </ActionIcon>
+          <ActionIcon
+            className="tap-tempo-action"
+            size={36}
+            variant="light"
+            color="blue"
+            disabled={disabled || bpm == null}
+            onClick={() => {
+              const selected = closestBpmOption(bpm, options);
+              if (selected != null) {
+                onApply(selected);
+                reset();
+              }
+            }}
+            aria-label="Apply tapped BPM"
+            title="Apply tapped BPM"
+          >
+            <IconArrowRight size={19} stroke={1.8} aria-hidden="true" />
+          </ActionIcon>
+        </>
+      )}
     </Group>
   );
 }
