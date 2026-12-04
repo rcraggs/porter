@@ -32,6 +32,7 @@ import { libraryRepository } from "../data/libraryRepository";
 import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
 import TagSummary from "../components/TagSummary";
+import { samplesNeedSongMetadata } from "../utils/songMetadata";
 
 
 function songStatus(song) {
@@ -118,6 +119,11 @@ export default function SongPage() {
         : samples
     ),
     [filterSamples, filterSongSamples, samples]
+  );
+
+  const canApplySongMetadata = useMemo(
+    () => samplesNeedSongMetadata(song, samples),
+    [samples, song],
   );
 
   const visibleCandidateSamples = useMemo(
@@ -504,9 +510,7 @@ export default function SongPage() {
                 </Title>
                 {serverAvailable &&
                 samples.length > 0 &&
-                (song.bpm != null ||
-                  (song.time_signature &&
-                    song.time_signature !== "Unknown")) && (
+                canApplySongMetadata && (
                   <ActionIcon
                     variant="subtle"
                     aria-label="Apply song tempo and time signature to samples"
