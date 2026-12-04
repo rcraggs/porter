@@ -22,10 +22,11 @@ import {
   Stack,
   Switch,
   Text,
+  TextInput,
   Title,
   ScrollArea,
 } from "@mantine/core";
-import { IconSettings } from "@tabler/icons-react";
+import { IconSearch, IconSettings, IconX } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MetadataSection from "../components/MetadataSection";
@@ -63,6 +64,48 @@ export function songStatus(song) {
   return song?.status ?? null;
 }
 
+export function filterSamplesBySongTitle(samples, search) {
+  const query = search.trim().toLocaleLowerCase();
+  if (!query) return samples;
+
+  return samples.filter((sample) => {
+    const searchableTitles = [
+      sample.song?.title,
+      sample.title,
+      sample.filename,
+    ];
+
+    return searchableTitles.some((title) =>
+      title?.toLocaleLowerCase().includes(query)
+    );
+  });
+}
+
+export function SongTitleSearch({ value, onChange }) {
+  return (
+    <TextInput
+      aria-label="Search samples by song or sample title"
+      placeholder="Search by song or sample title"
+      value={value}
+      onChange={(event) => onChange(event.currentTarget.value)}
+      leftSection={<IconSearch size={18} aria-hidden="true" />}
+      rightSection={
+        value ? (
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            aria-label="Clear song search"
+            onClick={() => onChange("")}
+          >
+            <IconX size={16} aria-hidden="true" />
+          </ActionIcon>
+        ) : undefined
+      }
+    />
+  );
+}
+
 export default function SamplesPage() {
   const navigate = useNavigate();
   const { filterSamples, activeFilterCount } = useSampleFilters();
@@ -83,6 +126,7 @@ export default function SamplesPage() {
   const [controlsOpened, setControlsOpened] = useState(false);
   const [showStatusEmoji, setShowStatusEmoji] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
+  const [songSearch, setSongSearch] = useState("");
   const [ingestRunning, setIngestRunning] = useState(false);
   const [ingestMessage, setIngestMessage] = useState(null);
   const ingestFinishedRef = useRef(false);
@@ -199,8 +243,8 @@ export default function SamplesPage() {
   }
 
   const filteredSamples = useMemo(
-    () => filterSamples(samples),
-    [filterSamples, samples]
+    () => filterSamplesBySongTitle(filterSamples(samples), songSearch),
+    [filterSamples, samples, songSearch]
   );
 
   const groups = useMemo(() => {
@@ -549,6 +593,11 @@ export default function SamplesPage() {
             </ActionIcon>
           </Group>
 
+          <SongTitleSearch
+            value={songSearch}
+            onChange={setSongSearch}
+          />
+
           {error && <Alert color="red" title="Something went wrong" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
           {ingestMessage && (
             <Alert color="green" title="Ingest complete" withCloseButton onClose={() => setIngestMessage(null)}>
@@ -558,7 +607,7 @@ export default function SamplesPage() {
           {groups.length === 0 ? (
             <Paper withBorder radius={0} p="xl">
               <Text c="dimmed" ta="center">
-                {activeFilterCount > 0
+                {activeFilterCount > 0 || songSearch.trim()
                   ? "No samples match the current filters."
                   : "No samples have been added yet."}
               </Text>
