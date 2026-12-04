@@ -3,6 +3,7 @@ import {
   IconCaretLeftRight,
   IconPlayerPause,
   IconPlayerPlay,
+  IconSpeakerphone,
   IconPlayerStop,
 } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -148,6 +149,16 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
       </Stack>
       <div ref={containerRef} style={{ border: "1px solid #a7a7a3", background: "#fff",
         height: 58, overflow: "hidden", flex: 1, minWidth: 0 }} />
+      {Number.isFinite(Number(sample.loudness_lufs)) && (
+        <IconSpeakerphone
+          size={20}
+          stroke={1.8}
+          role="img"
+          aria-label="Loudness analysed"
+          title="Loudness analysed"
+          style={{ flexShrink: 0 }}
+        />
+      )}
     </Group>
     {saveError && <Text size="xs" c="red">{saveError}</Text>}
   </Stack>;

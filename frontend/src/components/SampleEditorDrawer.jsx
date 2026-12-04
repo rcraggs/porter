@@ -44,12 +44,6 @@ const SAMPLE_BPM_OPTIONS = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
 ].map((value) => ({ value: String(value), label: `${value} BPM` }));
 
-export function formatSampleLoudness(loudness) {
-  if (loudness == null) return "Unknown";
-  const value = Number(loudness);
-  return Number.isFinite(value) ? `${value.toFixed(1)} LUFS` : "Unknown";
-}
-
 export function SampleReviewAction({
   sample,
   saving,
@@ -285,42 +279,26 @@ export default function SampleEditorDrawer({
               stopPlaybackToken={stopPreviewPlaybackToken}
             />
 
-            <Box
-              style={{
-                display: "flex",
-                alignItems: "flex-end",
-                flexWrap: "nowrap",
-                gap: 4,
-                width: "100%",
-              }}
-            >
-              <Box
-                style={{
-                  display: "flex",
-                  alignItems: "flex-end",
-                  flex: "1 1 65%",
-                  flexWrap: "nowrap",
-                  gap: 4,
-                  minWidth: 0,
-                  overflowX: "auto",
-                }}
-              >
+            <Box className="sample-controls-grid">
+              <Box className="sample-controls-tap">
+                <TapTempo
+                  key={sample.id}
+                  options={SAMPLE_BPM_OPTIONS}
+                  disabled={saving}
+                  onApply={(value) =>
+                    onUpdate(sample.id, { bpm: value })
+                  }
+                />
+              </Box>
                 <Group
+                  className="sample-controls-bpm"
                   gap={4}
                   wrap="nowrap"
                   align="flex-end"
-                  style={{ flex: "0 0 auto" }}
                 >
-                  <TapTempo
-                    key={sample.id}
-                    options={SAMPLE_BPM_OPTIONS}
-                    disabled={saving}
-                    onApply={(value) =>
-                      onUpdate(sample.id, { bpm: value })
-                    }
-                  />
                   <Select
-                    style={{ flex: "0 1 88px", minWidth: 72 }}
+                    className="sample-bpm-select"
+                    style={{ flex: 1, minWidth: 0 }}
                     styles={{
                       input: {
                         color: beatConfidenceColor(sample.beat_confidence)
@@ -374,14 +352,15 @@ export default function SampleEditorDrawer({
                 </Group>
 
                 <Group
+                  className="sample-controls-time-signature"
                   gap={4}
                   wrap="nowrap"
                   align="flex-end"
-                  style={{ flex: "0 1 130px", minWidth: 94 }}
                 >
                   <Select
+                    className="sample-time-signature-select"
                     style={{ flex: 1, minWidth: 0 }}
-                    label="Time signature"
+                    label="Time"
                     data={TIME_SIGNATURE_OPTIONS}
                     value={
                       sample.time_signature &&
@@ -412,15 +391,8 @@ export default function SampleEditorDrawer({
                       </ActionIcon>
                     )}
                 </Group>
-                <TextInput
-                  label="Loudness"
-                  value={formatSampleLoudness(sample.loudness_lufs)}
-                  readOnly
-                  variant="filled"
-                  style={{ flex: "0 1 108px", minWidth: 88 }}
-                />
-              </Box>
               <Textarea
+                className="sample-controls-notes"
                 label="Notes"
                 placeholder="Add notes about this sample"
                 value={notes}
@@ -430,7 +402,6 @@ export default function SampleEditorDrawer({
                 maxRows={3}
                 onChange={(event) => setNotes(event.target.value)}
                 onBlur={saveNotes}
-                style={{ flex: "0 0 35%", minWidth: 0 }}
               />
             </Box>
 

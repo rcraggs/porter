@@ -237,6 +237,40 @@ button {
   border-color: var(--app-outline) !important;
 }
 
+.sample-controls-grid {
+  display: grid;
+  grid-template-columns:
+    200px
+    minmax(150px, 200px)
+    75px
+    minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+  width: 100%;
+}
+
+.sample-controls-grid > *,
+.sample-controls-grid .mantine-InputWrapper-root,
+.sample-controls-grid .mantine-Select-root {
+  min-width: 0;
+}
+
+.sample-controls-tap,
+.sample-controls-bpm,
+.sample-controls-time-signature,
+.sample-controls-notes {
+  width: 100%;
+}
+
+.tap-tempo-controls {
+  min-width: 0;
+}
+
+.tap-tempo-value {
+  width: 46px;
+  line-height: 36px;
+}
+
 .sample-card:focus-visible,
 .sample-group:focus-visible,
 .mantine-Accordion-control:focus-visible,
@@ -294,6 +328,102 @@ button {
   .mantine-Drawer-content {
     border-inline: 0;
   }
+
+  .sample-controls-grid {
+    grid-template-columns:
+      minmax(132px, 1.1fr)
+      minmax(150px, 200px)
+      75px;
+    gap: 6px;
+  }
+
+  .sample-controls-notes {
+    grid-column: 1 / -1;
+  }
+
+  .sample-controls-time-signature .mantine-Input-input {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 24em) {
+  .sample-controls-grid {
+    grid-template-columns:
+      minmax(150px, 200px)
+      75px;
+    gap: 2px;
+  }
+
+  .sample-controls-tap {
+    grid-column: 1 / -1;
+  }
+
+  .tap-tempo-controls {
+    gap: 1px;
+  }
+
+  .tap-tempo-value {
+    width: 17px;
+    font-size: 8px !important;
+    line-height: 28px;
+  }
+
+  .tap-tempo-action {
+    width: 20px !important;
+    min-width: 20px !important;
+    height: 20px !important;
+  }
+
+  .sample-controls-grid .mantine-InputWrapper-label {
+    font-size: 10px;
+  }
+
+  .sample-controls-grid .mantine-Input-input {
+    min-height: 30px;
+    height: 30px;
+    padding-inline: 6px;
+    font-size: 9px;
+  }
+
+  .sample-controls-grid .mantine-Input-section {
+    width: 20px;
+  }
+
+  .sample-controls-grid .mantine-Input-section[data-position="right"] {
+    gap: 0;
+  }
+
+  .sample-controls-bpm .mantine-Input-input {
+    padding-left: 2px;
+    padding-right: 22px !important;
+    font-size: 6.5px;
+  }
+
+  .sample-controls-bpm .mantine-Input-section[data-position="right"] {
+    width: 22px !important;
+  }
+
+  .sample-controls-bpm .mantine-Input-section button {
+    width: 11px;
+    min-width: 11px;
+    padding: 0;
+  }
+
+  .sample-controls-bpm .mantine-Input-section svg,
+  .sample-controls-time-signature .mantine-Input-section svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .sample-controls-time-signature .mantine-Input-input {
+    padding-left: 3px;
+    padding-right: 16px !important;
+  }
+
+  .sample-controls-time-signature .mantine-Input-section[data-position="right"] {
+    width: 18px !important;
+  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -49,18 +49,24 @@ export default function TapTempo({
   }
 
   return (
-    <Group gap={4} wrap="nowrap" align="flex-end">
+    <Group
+      className="tap-tempo-controls"
+      gap={4}
+      wrap="nowrap"
+      align="flex-end"
+    >
       <Text
         size="sm"
         fw={700}
         ta="center"
         c={bpm == null ? "dimmed" : undefined}
-        style={{ width: 46, lineHeight: "36px" }}
+        className="tap-tempo-value"
         aria-live="polite"
       >
         {bpm == null ? "--" : bpm.toFixed(1)}
       </Text>
       <ActionIcon
+        className="tap-tempo-action"
         size={36}
         variant={pressed ? "filled" : "light"}
         color="violet"
@@ -87,6 +93,7 @@ export default function TapTempo({
         <IconHandFinger size={19} stroke={1.8} aria-hidden="true" />
       </ActionIcon>
       <ActionIcon
+        className="tap-tempo-action"
         size={36}
         variant="subtle"
         color="gray"
@@ -98,6 +105,7 @@ export default function TapTempo({
         <IconRotate size={18} stroke={1.8} aria-hidden="true" />
       </ActionIcon>
       <ActionIcon
+        className="tap-tempo-action"
         size={36}
         variant="light"
         color="blue"

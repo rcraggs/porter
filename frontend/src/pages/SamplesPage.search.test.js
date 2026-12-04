@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 import SampleCard from "../components/SampleCard";
 import {
   SampleEditorActions,
-  formatSampleLoudness,
   SampleReviewAction,
 } from "../components/SampleEditorDrawer";
 import {
@@ -264,14 +263,6 @@ describe("SampleEditorActions", () => {
       within(view.container).getByRole("button", { name: "Re-analyse" })
         .disabled,
     ).toBe(true);
-  });
-});
-
-describe("formatSampleLoudness", () => {
-  it("shows stored loudness in LUFS and unknown when absent", () => {
-    expect(formatSampleLoudness(-23.74)).toBe("-23.7 LUFS");
-    expect(formatSampleLoudness(null)).toBe("Unknown");
-    expect(formatSampleLoudness(undefined)).toBe("Unknown");
   });
 });
 
