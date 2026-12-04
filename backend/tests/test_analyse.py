@@ -1,75 +1,96 @@
-"""Beat This! analysis tests. No model download is needed."""
+"""Exercise the local worker integration without PyTorch or a checkpoint."""
 
+import subprocess
 import sys
-from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
-import app.analyse as analyse
+from app import analyse
 
 
-def test_analyses_full_recording_and_returns_only_tempo_metadata(tmp_path, monkeypatch):
-    path = tmp_path / "sample.wav"
+@pytest.fixture
+def fake_worker(tmp_path, monkeypatch):
+    directory = tmp_path / "tools" / "bpm-worker"
+    interpreter = directory / ".venv" / "bin" / "python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.symlink_to(sys.executable)
+    script = directory / "worker.py"
+    script.write_text(SCRIPT, encoding="utf-8")
+    monkeypatch.setattr(analyse, "_WORKER_DIR", directory)
+    return script
+
+
+SCRIPT = r"""
+import json
+from pathlib import Path
+import sys
+with Path("calls").open("a") as log:
+    log.write("call\n")
+rows = []
+for path in sys.argv[1:]:
+    if path.endswith("bad.aac"):
+        rows.append(dict(path=path, duration_seconds=None, bpm=None,
+                         beat_confidence=None, analysis_error="ValueError: no beats"))
+    else:
+        rows.append(dict(path=path, duration_seconds=2.0, bpm=120,
+                         beat_confidence=0.8, analysis_error=None))
+print(json.dumps(rows))
+"""
+
+
+def test_runs_one_process_and_preserves_input_metadata(fake_worker, tmp_path):
+    inputs = [{"path": tmp_path / "sample with spaces.mp3", "time_signature": "6/8", "session_id": "s1"},
+              {"path": tmp_path / "bad.aac", "session_id": "s2"}]
+    first, second = analyse.analyse_bpm_batch(inputs)
+    assert first == {**inputs[0], "duration_seconds": 2.0, "bpm": 120,
+                     "beat_confidence": 0.8, "analysis_error": None}
+    assert second == {**inputs[1], "duration_seconds": None, "bpm": None,
+                      "beat_confidence": None, "analysis_error": "ValueError: no beats"}
+    assert (fake_worker.parent / "calls").read_text().splitlines() == ["call"]
+    assert "bpm" not in inputs[0]
+
+
+def test_single_file_api(fake_worker, tmp_path):
+    path = tmp_path / "sample.mp3"
     path.touch()
-    audio = np.zeros(4000, dtype=np.float32)
-    monkeypatch.setattr(analyse, "_read_audio", lambda path: (audio, 1000))
-    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(from_numpy=lambda data: data))
-
-    def track(data, rate):
-        assert data is audio
-        assert rate == 1000
-        return np.array([0, 0.501, 1.002, 2.002]), np.array([0, 2.002])
-
-    monkeypatch.setattr(analyse, "_get_beat_tracker", lambda: track)
-    assert analyse.analyse_bpm(path) == {
-        "duration_seconds": 4.0, "bpm": 119.76, "beat_confidence": 0.67,
-    }
+    assert analyse.analyse_bpm(path) == dict(duration_seconds=2.0, bpm=120, beat_confidence=0.8)
+    with pytest.raises(FileNotFoundError):
+        analyse.analyse_bpm(tmp_path / "missing.mp3")
 
 
-def test_stereo_wav_is_decoded_to_mono(tmp_path):
-    path = tmp_path / "sample.wav"
-    analyse.sf.write(path, np.zeros((8000, 2), dtype=np.float32), 8000)
-    audio, rate = analyse._read_audio(path)
-    assert audio.shape == (8000,)
-    assert rate == 8000
+def test_empty_batch_needs_no_worker(tmp_path, monkeypatch):
+    monkeypatch.setattr(analyse, "_WORKER_DIR", tmp_path)
+    assert analyse.analyse_bpm_batch([]) == []
+    with pytest.raises(analyse.BPMWorkerError, match="not installed"):
+        analyse.analyse_bpm_batch([{"path": "test.mp3"}])
 
 
-def test_rejects_missing_file_and_directory(tmp_path):
-    with pytest.raises(FileNotFoundError, match="Audio file does not exist"):
-        analyse.analyse_bpm(tmp_path / "missing.wav")
-    with pytest.raises(ValueError, match="Audio path is not a file"):
-        analyse.analyse_bpm(tmp_path)
+@pytest.mark.parametrize(("source", "message"), [
+    ('print("not JSON")', "valid JSON"),
+    ('print("[]")', "wrong number"),
+    ('import json; print(json.dumps([{}]))', "wrong path"),
+    ('import sys; sys.exit(9)', "exited with code 9"),
+])
+def test_worker_protocol_and_process_failures(fake_worker, source, message):
+    fake_worker.write_text(source, encoding="utf-8")
+    with pytest.raises(analyse.BPMWorkerError, match=message):
+        analyse.analyse_bpm_batch([{"path": "test.mp3"}])
 
 
-def test_rejects_empty_decoded_audio(tmp_path, monkeypatch):
-    path = tmp_path / "empty.wav"
-    path.touch()
-    monkeypatch.setattr(analyse, "_read_audio", lambda path: (np.array([]), 1000))
-    with pytest.raises(ValueError, match="Audio file contains no samples"):
-        analyse.analyse_bpm(path)
+def test_worker_timeout_is_not_reported_as_no_beats(fake_worker, monkeypatch):
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+    monkeypatch.setattr(analyse.subprocess, "run", timeout)
+    with pytest.raises(analyse.BPMWorkerError, match="timed out"):
+        analyse.analyse_bpm_batch([{"path": "test.mp3"}])
 
 
-@pytest.mark.parametrize("beats, message", [([0], "Insufficient beats"), ([1, 1], "Invalid inter-beat")])
-def test_rejects_unusable_beat_intervals(beats, message):
-    with pytest.raises(ValueError, match=message):
-        analyse._bpm_and_confidence(np.array(beats))
-
-
-def test_batch_isolates_errors_and_does_not_infer_or_erase_meter():
-    files = [{"path": "bad.wav"}, {"path": "new.wav"},
-             {"path": "labelled.wav", "time_signature": "6/8"}]
-
-    def track(path):
-        if path == "bad.wav":
-            raise RuntimeError("cannot decode")
-        return {"bpm": 120.0, "beat_confidence": 0.8, "duration_seconds": 4.0,
-                "time_signature": "4/4"}
-
-    bad, new, labelled = analyse.analyse_bpm_batch(files, analyser=track)
-    assert bad == {"path": "bad.wav", "duration_seconds": None, "bpm": None,
-                   "beat_confidence": None, "analysis_error": "RuntimeError: cannot decode"}
-    assert new == {"path": "new.wav", "duration_seconds": 4.0, "bpm": 120.0,
-                   "beat_confidence": 0.8, "analysis_error": None}
-    assert labelled == {**new, "path": "labelled.wav", "time_signature": "6/8"}
-    assert all("bpm" not in item for item in files)
+def test_injected_analyser_still_isolates_errors():
+    def fake(path):
+        if path == "bad":
+            raise ValueError("bad audio")
+        return {"bpm": 90, "beat_confidence": 0.7, "time_signature": "4/4"}
+    bad, good = analyse.analyse_bpm_batch([{"path": "bad"}, {"path": "good", "time_signature": "3/4"}], fake)
+    assert bad["analysis_error"] == "ValueError: bad audio"
+    assert good["bpm"] == 90
+    assert good["time_signature"] == "3/4"

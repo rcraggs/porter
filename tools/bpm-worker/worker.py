@@ -112,6 +112,7 @@ def main() -> None:
 
     files = [{"path": str(path.expanduser().resolve())} for path in args.paths]
     with redirect_stdout(sys.stderr):
+        _get_beat_tracker()
         results = analyse_bpm_batch(files)
 
     print(json.dumps(results, allow_nan=False))

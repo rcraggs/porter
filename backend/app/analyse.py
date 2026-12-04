@@ -1,100 +1,105 @@
-"""Estimate tempo from Beat This! beat timestamps, without estimating meter."""
+"""Run BPM analysis in the checkout's separate Beat This! environment."""
 
-from functools import lru_cache
+from collections.abc import Callable
+import json
+from math import isfinite
 from pathlib import Path
 import subprocess
-from typing import Callable
 
-import numpy as np
-import soundfile as sf
-
-
-@lru_cache(maxsize=1)
-def _get_beat_tracker():
-    from beat_this.inference import Audio2Beats
-
-    return Audio2Beats(checkpoint_path="final0", device="cpu", dbn=False)
+_WORKER_DIR = Path(__file__).resolve().parents[2] / "tools" / "bpm-worker"
+_FIELDS = ("duration_seconds", "bpm", "beat_confidence")
 
 
-def _read_audio(path: Path) -> tuple[np.ndarray, int]:
-    """Decode once; use FFmpeg for files libsndfile cannot read, such as AAC."""
-    try:
-        audio, sample_rate = sf.read(str(path), dtype="float32", always_2d=True)
-    except sf.LibsndfileError:
-        sample_rate = 22050
+class BPMWorkerError(RuntimeError):
+    """The worker is unavailable or its batch response cannot be trusted."""
+
+
+def _metadata(row, path: str) -> dict:
+    if not isinstance(row, dict) or row.get("path") != path:
+        raise BPMWorkerError("BPM worker returned a result for the wrong path")
+    keys = (*_FIELDS, "analysis_error")
+    if any(key not in row for key in keys):
+        raise BPMWorkerError("BPM worker response is missing analysis fields")
+    error = row["analysis_error"]
+    if error is not None and (not isinstance(error, str) or not error.strip()):
+        raise BPMWorkerError("BPM worker returned an invalid analysis_error")
+    for key in _FIELDS:
+        value = row[key]
+        if value is None and error is not None:
+            continue
+        if type(value) not in (int, float):
+            raise BPMWorkerError(f"BPM worker returned an invalid {key}")
         try:
-            decoded = subprocess.run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
-                 "-map", "0:a:0", "-ac", "1", "-ar", str(sample_rate),
-                 "-f", "f32le", "pipe:1"],
-                check=True, capture_output=True,
-            )
-        except FileNotFoundError as exc:
-            raise RuntimeError("FFmpeg is required to decode this audio file") from exc
-        except subprocess.CalledProcessError as exc:
-            detail = exc.stderr.decode(errors="replace").strip()
-            raise ValueError(f"FFmpeg could not decode audio: {detail}") from exc
-        return np.frombuffer(decoded.stdout, dtype="<f4").astype(np.float32, copy=True), sample_rate
-    return audio.mean(axis=1, dtype=np.float32), sample_rate
+            finite = isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite or (not 0 <= value <= 1 if key == "beat_confidence" else value <= 0):
+            raise BPMWorkerError(f"BPM worker returned an invalid {key}")
+    return {key: row[key] for key in keys}
 
 
-def _bpm_and_confidence(beats: np.ndarray) -> tuple[float, float]:
-    beats = np.asarray(beats, dtype=float).ravel()
-    beats = np.sort(beats[np.isfinite(beats)])
-    if len(beats) < 2:
-        raise ValueError("Insufficient beats detected to estimate BPM")
-    intervals = np.diff(beats)
-    intervals = intervals[np.isfinite(intervals) & (intervals > 0)]
-    if not len(intervals):
-        raise ValueError("Invalid inter-beat intervals")
-    median_interval = float(np.median(intervals))
-    bpm = 60.0 / median_interval
-    confidence = float(np.mean(np.abs(intervals - median_interval) <= 0.10 * median_interval))
-    return bpm, confidence
+def _run_worker(paths: list[str]) -> list[dict]:
+    interpreter = _WORKER_DIR / ".venv" / "bin" / "python"
+    entrypoint = _WORKER_DIR / "worker.py"
+    if not interpreter.is_file() or not entrypoint.is_file():
+        raise BPMWorkerError(f"BPM worker not installed at {_WORKER_DIR}; run uv sync --locked there")
+    timeout = max(120, 60 * len(paths))
+    try:
+        result = subprocess.run(
+            [str(interpreter), "-E", "-s", str(entrypoint), *paths],
+            cwd=_WORKER_DIR, capture_output=True, encoding="utf-8",
+            errors="replace", timeout=timeout, check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise BPMWorkerError(f"BPM worker timed out after {timeout} seconds") from exc
+    except OSError as exc:
+        raise BPMWorkerError(f"Could not start BPM worker: {exc}") from exc
+    if result.returncode:
+        detail = result.stderr.strip()[-2000:] or "no error output"
+        raise BPMWorkerError(f"BPM worker exited with code {result.returncode}: {detail}")
+    try:
+        rows = json.loads(result.stdout)
+    except (ValueError, RecursionError) as exc:
+        raise BPMWorkerError("BPM worker did not return valid JSON") from exc
+    if not isinstance(rows, list) or len(rows) != len(paths):
+        raise BPMWorkerError("BPM worker returned the wrong number of results")
+    return [_metadata(row, path) for row, path in zip(rows, paths, strict=True)]
 
 
 def analyse_bpm(filename: str | Path) -> dict:
+    """Retain the public single-file analysis API."""
     path = Path(filename).expanduser().resolve()
     if not path.exists():
         raise FileNotFoundError(f"Audio file does not exist: {path}")
     if not path.is_file():
         raise ValueError(f"Audio path is not a file: {path}")
-    audio, sample_rate = _read_audio(path)
-    if not len(audio) or sample_rate <= 0:
-        raise ValueError("Audio file contains no samples")
-    import torch
-
-    beats, _downbeats = _get_beat_tracker()(torch.from_numpy(audio), sample_rate)
-    bpm, confidence = _bpm_and_confidence(beats)
-    return {
-        "duration_seconds": round(len(audio) / sample_rate, 2),
-        "bpm": round(bpm, 2),
-        "beat_confidence": round(confidence, 2),
-    }
+    result = _run_worker([str(path)])[0]
+    error = result.pop("analysis_error")
+    if error is not None:
+        raise ValueError(error)
+    return result
 
 
 def analyse_bpm_batch(
     files: list[dict],
-    analyser: Callable[[str | Path], dict] = analyse_bpm,
+    analyser: Callable[[str | Path], dict] | None = None,
 ) -> list[dict]:
-    """Enrich copies of the input records, isolating per-file failures."""
-    results = []
-    for item in files:
-        enriched = dict(item)
-        try:
-            analysis = analyser(item["path"])
-            enriched.update(
-                duration_seconds=analysis.get("duration_seconds"),
-                bpm=analysis["bpm"],
-                beat_confidence=analysis["beat_confidence"],
-                analysis_error=None,
-            )
-        except Exception as exc:
-            enriched.update(
-                duration_seconds=None,
-                bpm=None,
-                beat_confidence=None,
-                analysis_error=f"{type(exc).__name__}: {exc}",
-            )
-        results.append(enriched)
-    return results
+    """Copy and enrich records; launch one worker per nonempty batch."""
+    if not files:
+        return []
+    if analyser is None or analyser is analyse_bpm:
+        paths = [str(Path(item["path"]).expanduser().resolve()) for item in files]
+        results = _run_worker(paths)
+    else:
+        results = []
+        for item in files:
+            try:
+                analysis = analyser(item["path"])
+                result = dict(duration_seconds=analysis.get("duration_seconds"),
+                              bpm=analysis["bpm"], beat_confidence=analysis["beat_confidence"],
+                              analysis_error=None)
+            except Exception as exc:
+                result = dict.fromkeys(_FIELDS)
+                result["analysis_error"] = f"{type(exc).__name__}: {exc}"
+            results.append(result)
+    return [{**item, **result} for item, result in zip(files, results, strict=True)]

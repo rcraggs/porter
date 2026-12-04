@@ -15,8 +15,6 @@ dependencies = [
     "uvicorn",
     "fastapi",
     "httpx2",
-    "beat-this==1.1.0",
-    "soundfile",
 ]
 
 [project.optional-dependencies]
