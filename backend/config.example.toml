@@ -5,6 +5,11 @@ library = "data/example/library"
 [database]
 url = "sqlite:///data/example/music_samples.db"
 
+[normalisation]
+target_lufs = -20
+max_gain_db = 20
+max_true_peak_dbtp = -1
+
 [candidate_scoring]
 
 # BPM compatibility

@@ -14,6 +14,7 @@ const samples = [
     title: "Verse",
     song: { id: 1, title: "Apples" },
     bpm_source: "manual",
+    loudness_lufs: -21.4,
   },
   { id: 11, filename: "chorus.mp3", title: "Chorus", song: { id: 1, title: "Apples" } },
   { id: 12, filename: "loose.mp3", title: "Loose", song: null },
@@ -150,7 +151,11 @@ describe("libraryRepository", () => {
 
     expect(cached.samples.find((sample) => sample.id === 10).bpm_source)
       .toBe("manual");
+    expect(cached.samples.find((sample) => sample.id === 10).loudness_lufs)
+      .toBe(-21.4);
     expect(cached.samples.find((sample) => sample.id === 13).bpm_source)
+      .toBeUndefined();
+    expect(cached.samples.find((sample) => sample.id === 13).loudness_lufs)
       .toBeUndefined();
   });
 });

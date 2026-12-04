@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Drawer,
-  Grid,
   Group,
   Modal,
   Select,
@@ -27,6 +26,7 @@ import { useEffect, useState } from "react";
 import SamplePreviewEditor from "./SamplePreviewEditor";
 import SongPicker from "./SongPicker";
 import TagWall from "./TagWall";
+import TapTempo from "./TapTempo";
 import { beatConfidenceColor } from "../utils/confidenceColor";
 import { isSampleReviewed } from "../utils/sampleReview";
 
@@ -43,6 +43,12 @@ const TIME_SIGNATURE_OPTIONS = [
 const SAMPLE_BPM_OPTIONS = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
 ].map((value) => ({ value: String(value), label: `${value} BPM` }));
+
+export function formatSampleLoudness(loudness) {
+  if (loudness == null) return "Unknown";
+  const value = Number(loudness);
+  return Number.isFinite(value) ? `${value.toFixed(1)} LUFS` : "Unknown";
+}
 
 export function SampleReviewAction({
   sample,
@@ -279,11 +285,42 @@ export default function SampleEditorDrawer({
               stopPlaybackToken={stopPreviewPlaybackToken}
             />
 
-            <Grid gutter="xs">
-              <Grid.Col span={{ base: 6, sm: 6 }}>
-                <Group gap={4} wrap="nowrap" align="flex-end">
+            <Box
+              style={{
+                display: "flex",
+                alignItems: "flex-end",
+                flexWrap: "nowrap",
+                gap: 4,
+                width: "100%",
+              }}
+            >
+              <Box
+                style={{
+                  display: "flex",
+                  alignItems: "flex-end",
+                  flex: "1 1 65%",
+                  flexWrap: "nowrap",
+                  gap: 4,
+                  minWidth: 0,
+                  overflowX: "auto",
+                }}
+              >
+                <Group
+                  gap={4}
+                  wrap="nowrap"
+                  align="flex-end"
+                  style={{ flex: "0 0 auto" }}
+                >
+                  <TapTempo
+                    key={sample.id}
+                    options={SAMPLE_BPM_OPTIONS}
+                    disabled={saving}
+                    onApply={(value) =>
+                      onUpdate(sample.id, { bpm: value })
+                    }
+                  />
                   <Select
-                    style={{ flex: 1 }}
+                    style={{ flex: "0 1 88px", minWidth: 72 }}
                     styles={{
                       input: {
                         color: beatConfidenceColor(sample.beat_confidence)
@@ -335,12 +372,15 @@ export default function SampleEditorDrawer({
                     </ActionIcon>
                   )}
                 </Group>
-              </Grid.Col>
 
-              <Grid.Col span={{ base: 6, sm: 6 }}>
-                <Group gap={4} wrap="nowrap" align="flex-end">
+                <Group
+                  gap={4}
+                  wrap="nowrap"
+                  align="flex-end"
+                  style={{ flex: "0 1 130px", minWidth: 94 }}
+                >
                   <Select
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                     label="Time signature"
                     data={TIME_SIGNATURE_OPTIONS}
                     value={
@@ -372,21 +412,27 @@ export default function SampleEditorDrawer({
                       </ActionIcon>
                     )}
                 </Group>
-              </Grid.Col>
-            </Grid>
-
-
-            <Textarea
-              label="Notes"
-              placeholder="Add notes about this sample"
-              value={notes}
-              disabled={saving}
-              autosize
-              minRows={2}
-              maxRows={6}
-              onChange={(event) => setNotes(event.target.value)}
-              onBlur={saveNotes}
-            />
+                <TextInput
+                  label="Loudness"
+                  value={formatSampleLoudness(sample.loudness_lufs)}
+                  readOnly
+                  variant="filled"
+                  style={{ flex: "0 1 108px", minWidth: 88 }}
+                />
+              </Box>
+              <Textarea
+                label="Notes"
+                placeholder="Add notes about this sample"
+                value={notes}
+                disabled={saving}
+                autosize
+                minRows={1}
+                maxRows={3}
+                onChange={(event) => setNotes(event.target.value)}
+                onBlur={saveNotes}
+                style={{ flex: "0 0 35%", minWidth: 0 }}
+              />
+            </Box>
 
             <SongPicker
               sample={sample}

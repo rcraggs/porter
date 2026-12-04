@@ -24,16 +24,24 @@ SCRIPT = r"""
 import json
 from pathlib import Path
 import sys
+requests = json.load(sys.stdin)
 with Path("calls").open("a") as log:
     log.write("call\n")
 rows = []
-for path in sys.argv[1:]:
+for request in requests:
+    path = request["path"]
     if path.endswith("bad.aac"):
         rows.append(dict(path=path, duration_seconds=None, bpm=None,
-                         beat_confidence=None, analysis_error="ValueError: no beats"))
+                         beat_confidence=None,
+                         bpm_analysis_error="ValueError: no beats",
+                         loudness_lufs=None,
+                         loudness_analysis_error="ValueError: decode failed",
+                         analysis_error="ValueError: no beats"))
     else:
         rows.append(dict(path=path, duration_seconds=2.0, bpm=120,
-                         beat_confidence=0.8, analysis_error=None))
+                         beat_confidence=0.8, bpm_analysis_error=None,
+                         loudness_lufs=-23.4, loudness_analysis_error=None,
+                         analysis_error=None))
 print(json.dumps(rows))
 """
 
@@ -43,9 +51,15 @@ def test_runs_one_process_and_preserves_input_metadata(fake_worker, tmp_path):
               {"path": tmp_path / "bad.aac", "session_id": "s2"}]
     first, second = analyse.analyse_bpm_batch(inputs)
     assert first == {**inputs[0], "duration_seconds": 2.0, "bpm": 120,
-                     "beat_confidence": 0.8, "analysis_error": None}
+                     "beat_confidence": 0.8, "bpm_analysis_error": None,
+                     "loudness_lufs": -23.4, "loudness_analysis_error": None,
+                     "analysis_error": None}
     assert second == {**inputs[1], "duration_seconds": None, "bpm": None,
-                      "beat_confidence": None, "analysis_error": "ValueError: no beats"}
+                      "beat_confidence": None,
+                      "bpm_analysis_error": "ValueError: no beats",
+                      "loudness_lufs": None,
+                      "loudness_analysis_error": "ValueError: decode failed",
+                      "analysis_error": "ValueError: no beats"}
     assert (fake_worker.parent / "calls").read_text().splitlines() == ["call"]
     assert "bpm" not in inputs[0]
 
@@ -94,3 +108,48 @@ def test_injected_analyser_still_isolates_errors():
     assert bad["analysis_error"] == "ValueError: bad audio"
     assert good["bpm"] == 90
     assert good["time_signature"] == "3/4"
+
+
+def test_sends_structured_ranges_to_worker(fake_worker, tmp_path):
+    marker = fake_worker.parent / "request.json"
+    fake_worker.write_text(
+        """
+import json, sys
+from pathlib import Path
+requests = json.load(sys.stdin)
+Path("request.json").write_text(json.dumps(requests))
+rows = [{
+ "path": item["path"], "duration_seconds": 2.0, "bpm": 120.0,
+ "beat_confidence": 0.8, "bpm_analysis_error": None,
+ "loudness_lufs": -20.0, "loudness_analysis_error": None
+} for item in requests]
+print(json.dumps(rows))
+""",
+        encoding="utf-8",
+    )
+    analyse.analyse_bpm_batch(
+        [{"path": tmp_path / "a.wav", "start_seconds": 0.25, "end_seconds": 1.5}]
+    )
+    request = __import__("json").loads(marker.read_text())
+    assert request == [{
+        "path": str((tmp_path / "a.wav").resolve()),
+        "start_seconds": 0.25,
+        "end_seconds": 1.5,
+    }]
+
+
+def test_rejects_non_finite_partial_results(fake_worker, tmp_path):
+    fake_worker.write_text(
+        """
+import json, sys
+item = json.load(sys.stdin)[0]
+print(json.dumps([{
+ "path": item["path"], "duration_seconds": 2.0, "bpm": 120.0,
+ "beat_confidence": 0.8, "bpm_analysis_error": None,
+ "loudness_lufs": float("nan"), "loudness_analysis_error": None
+}], allow_nan=True))
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(analyse.BPMWorkerError, match="non-finite"):
+        analyse.analyse_bpm_batch([{"path": tmp_path / "a.wav"}])

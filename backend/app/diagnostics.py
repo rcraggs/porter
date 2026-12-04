@@ -116,6 +116,14 @@ def collect_diagnostics(*, validate: bool = False) -> dict:
             "inbox": config["storage"]["inbox"],
             "library": config["storage"]["library"],
         },
+        "normalisation": {
+            key: config["normalisation"][key]
+            for key in (
+                "target_lufs",
+                "max_gain_db",
+                "max_true_peak_dbtp",
+            )
+        },
     }
 
 

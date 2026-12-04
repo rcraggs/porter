@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { request, withQuery } from "./api";
+import { checkServerHealth, request, withQuery } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -57,5 +57,29 @@ describe("withQuery", () => {
   it("omits empty values and encodes supplied values", () => {
     expect(withQuery("/api/songs/3/candidates", { purpose: "Middle 8", unused: null }))
       .toBe("/api/songs/3/candidates?purpose=Middle+8");
+  });
+});
+
+describe("checkServerHealth", () => {
+  it("returns normalisation configuration from the existing health request", async () => {
+    global.fetch = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({
+        status: "ok",
+        normalisation: {
+          target_lufs: -22,
+          max_gain_db: 18,
+          max_true_peak_dbtp: -2,
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+
+    await expect(checkServerHealth()).resolves.toMatchObject({
+      normalisation: {
+        target_lufs: -22,
+        max_gain_db: 18,
+        max_true_peak_dbtp: -2,
+      },
+    });
   });
 });

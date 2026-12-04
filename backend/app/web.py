@@ -232,6 +232,7 @@ def serialise_sample(db, sample: Sample) -> dict:
         "triaged_at": sample.triaged_at.isoformat() if sample.triaged_at else None,
         "reviewed": sample.reviewed,
         "duration_seconds": sample.duration_seconds,
+        "loudness_lufs": sample.loudness_lufs,
         "preview_start_seconds": sample.preview_start_seconds,
         "preview_end_seconds": sample.preview_end_seconds,
         "bpm": sample.bpm,
@@ -437,8 +438,14 @@ def update_sample_preview(
                 detail=exc.detail(),
             ) from exc
 
+        preview_changed = (
+            sample.preview_start_seconds != preview.start_seconds
+            or sample.preview_end_seconds != preview.end_seconds
+        )
         sample.preview_start_seconds = preview.start_seconds
         sample.preview_end_seconds = preview.end_seconds
+        if preview_changed:
+            sample.loudness_lufs = None
 
         db.commit()
         db.refresh(sample)
@@ -532,8 +539,14 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
                     detail="Preview must be at least 0.25 seconds long",
                 )
 
+            preview_changed = (
+                sample.preview_start_seconds != next_start
+                or sample.preview_end_seconds != next_end
+            )
             sample.preview_start_seconds = next_start
             sample.preview_end_seconds = next_end
+            if preview_changed:
+                sample.loudness_lufs = None
 
         db.commit()
         db.refresh(sample)
@@ -577,44 +590,126 @@ def inherit_sample_song_metadata(sample_id: int, request: SongMetadataInheritanc
         return serialise_sample(db, sample)
 
 
+def _result_bpm_error(result: dict) -> str | None:
+    return result.get(
+        "bpm_analysis_error",
+        result.get("analysis_error"),
+    )
+
+
+def _result_loudness_error(result: dict) -> str | None:
+    return result.get("loudness_analysis_error")
+
+
 def _apply_reanalysis(db, result: dict) -> tuple[Sample | None, dict]:
     """Apply one completed worker result to the latest sample state."""
 
     sample = db.get(Sample, result["sample_id"])
-    analysis_error = result["analysis_error"]
     if sample is None:
         return None, {
             "bpm_detected": result.get("bpm"),
             "beat_confidence_detected": result.get("beat_confidence"),
             "bpm_updated": False,
             "bpm_preserved_because": None,
+            "loudness_detected": result.get("loudness_lufs"),
+            "loudness_updated": False,
             "analysis_error": "Sample no longer exists",
+            "bpm_analysis_error": "Sample no longer exists",
+            "loudness_analysis_error": "Sample no longer exists",
+            "stale": False,
         }
-    if analysis_error is not None:
+
+    stale = (
+        sample.preview_start_seconds != result["preview_start_seconds"]
+        or sample.preview_end_seconds != result["preview_end_seconds"]
+    )
+    bpm_error = _result_bpm_error(result)
+    loudness_error = _result_loudness_error(result)
+    if stale:
         return sample, {
             "bpm_detected": result.get("bpm"),
             "beat_confidence_detected": result.get("beat_confidence"),
             "bpm_updated": False,
             "bpm_preserved_because": None,
-            "analysis_error": analysis_error,
+            "loudness_detected": result.get("loudness_lufs"),
+            "loudness_updated": False,
+            "analysis_error": "Preview range changed during analysis",
+            "bpm_analysis_error": "Preview range changed during analysis",
+            "loudness_analysis_error": "Preview range changed during analysis",
+            "stale": True,
         }
 
     preserved_because = None
-    if sample.bpm_source not in (None, "analysis"):
-        preserved_because = sample.bpm_source
-    else:
-        sample.bpm = result["bpm"]
-        sample.beat_confidence = result["beat_confidence"]
-        sample.bpm_source = "analysis"
-        sample.analysis_error = None
+    bpm_updated = False
+    if bpm_error is None and result.get("bpm") is not None:
+        if sample.bpm_source not in (None, "analysis"):
+            preserved_because = sample.bpm_source
+        else:
+            sample.bpm = result["bpm"]
+            sample.beat_confidence = result["beat_confidence"]
+            sample.bpm_source = "analysis"
+            sample.analysis_error = None
+            bpm_updated = True
+
+    loudness_updated = False
+    if loudness_error is None and result.get("loudness_lufs") is not None:
+        sample.loudness_lufs = result["loudness_lufs"]
+        loudness_updated = True
 
     return sample, {
-        "bpm_detected": result["bpm"],
-        "beat_confidence_detected": result["beat_confidence"],
-        "bpm_updated": preserved_because is None,
+        "bpm_detected": result.get("bpm"),
+        "beat_confidence_detected": result.get("beat_confidence"),
+        "bpm_updated": bpm_updated,
         "bpm_preserved_because": preserved_because,
-        "analysis_error": None,
+        "loudness_detected": result.get("loudness_lufs"),
+        "loudness_updated": loudness_updated,
+        "analysis_error": bpm_error,
+        "bpm_analysis_error": bpm_error,
+        "loudness_analysis_error": loudness_error,
+        "stale": False,
     }
+
+
+def _effective_range(sample: Sample) -> tuple[float, float | None]:
+    start = (
+        sample.preview_start_seconds
+        if sample.preview_start_seconds is not None
+        else 0.0
+    )
+    end = (
+        sample.preview_end_seconds
+        if sample.preview_end_seconds is not None
+        else sample.duration_seconds
+    )
+    return start, end
+
+
+def _capture_reanalysis_work(samples: list[Sample]) -> tuple[list[dict], list[dict]]:
+    work = []
+    failures = []
+    for sample in samples:
+        try:
+            path = resolve_library_path(sample.path)
+            start, end = _effective_range(sample)
+        except ValueError as exc:
+            failures.append({"sample_id": sample.id, "error": str(exc)})
+            continue
+        if not path.is_file():
+            failures.append(
+                {"sample_id": sample.id, "error": "Audio file not found"}
+            )
+            continue
+        work.append(
+            {
+                "sample_id": sample.id,
+                "path": str(path),
+                "start_seconds": start,
+                "end_seconds": end,
+                "preview_start_seconds": sample.preview_start_seconds,
+                "preview_end_seconds": sample.preview_end_seconds,
+            }
+        )
+    return work, failures
 
 
 def _run_bpm_reanalysis(files: list[dict]) -> list[dict]:
@@ -635,12 +730,13 @@ def reanalyse_sample(sample_id: int) -> dict:
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
         try:
-            path = resolve_library_path(sample.path)
+            work, failures = _capture_reanalysis_work([sample])
         except ValueError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        if not path.is_file():
-            raise HTTPException(status_code=404, detail="Audio file not found")
-        work = [{"sample_id": sample.id, "path": str(path)}]
+        if failures:
+            detail = failures[0]["error"]
+            status = 404 if detail == "Audio file not found" else 422
+            raise HTTPException(status_code=status, detail=detail)
 
     result = _run_bpm_reanalysis(work)[0]
 
@@ -660,31 +756,21 @@ def reanalyse_sample(sample_id: int) -> dict:
 def reanalyse_all_samples() -> dict:
     """Reanalyse the library in one BPM-worker batch."""
 
-    work = []
-    failures = []
     with SessionLocal() as db:
         samples = list(
             db.scalars(select(Sample).order_by(Sample.id)).all()
         )
         total = len(samples)
-        for sample in samples:
-            try:
-                path = resolve_library_path(sample.path)
-            except ValueError as exc:
-                failures.append({"sample_id": sample.id, "error": str(exc)})
-                continue
-            if not path.is_file():
-                failures.append(
-                    {"sample_id": sample.id, "error": "Audio file not found"}
-                )
-                continue
-            work.append({"sample_id": sample.id, "path": str(path)})
+        work, failures = _capture_reanalysis_work(samples)
 
-    results = _run_bpm_reanalysis(work)
+    results = []
+    for offset in range(0, len(work), 100):
+        results.extend(_run_bpm_reanalysis(work[offset:offset + 100]))
     analysed = 0
     bpm_updated = 0
     manual_bpm_preserved = 0
     song_bpm_preserved = 0
+    loudness_updated = 0
 
     with SessionLocal() as db:
         for result in results:
@@ -697,16 +783,25 @@ def reanalyse_all_samples() -> dict:
                     }
                 )
                 continue
-            if analysis["analysis_error"] is not None:
+            errors = [
+                error
+                for error in (
+                    analysis["bpm_analysis_error"],
+                    analysis["loudness_analysis_error"],
+                )
+                if error is not None
+            ]
+            if errors:
                 failures.append(
                     {
                         "sample_id": result["sample_id"],
-                        "error": analysis["analysis_error"],
+                        "error": "; ".join(errors),
                     }
                 )
-                continue
-
-            analysed += 1
+            else:
+                analysed += 1
+            if analysis["loudness_updated"]:
+                loudness_updated += 1
             if analysis["bpm_updated"]:
                 bpm_updated += 1
             elif analysis["bpm_preserved_because"] == "manual":
@@ -720,8 +815,65 @@ def reanalyse_all_samples() -> dict:
         "analysed": analysed,
         "failed": len(failures),
         "bpm_updated": bpm_updated,
+        "loudness_updated": loudness_updated,
         "manual_bpm_preserved": manual_bpm_preserved,
         "song_bpm_preserved": song_bpm_preserved,
+        "failures": failures,
+    }
+
+
+@api_router.post("/samples/reanalyse-missing-loudness")
+@api_router.post("/samples/reanalyse-catch-up")
+def reanalyse_samples_missing_loudness() -> dict:
+    """Reanalyse only samples whose current effective range has no loudness."""
+
+    with SessionLocal() as db:
+        samples = list(
+            db.scalars(
+                select(Sample)
+                .where(Sample.loudness_lufs.is_(None))
+                .order_by(Sample.id)
+            ).all()
+        )
+        total = len(samples)
+        work, failures = _capture_reanalysis_work(samples)
+
+    results = []
+    for offset in range(0, len(work), 100):
+        results.extend(_run_bpm_reanalysis(work[offset:offset + 100]))
+
+    loudness_updated = 0
+    bpm_updated = 0
+    with SessionLocal() as db:
+        for result in results:
+            _sample, analysis = _apply_reanalysis(db, result)
+            if analysis["loudness_updated"]:
+                loudness_updated += 1
+            if analysis["bpm_updated"]:
+                bpm_updated += 1
+            errors = [
+                error
+                for error in (
+                    analysis["bpm_analysis_error"],
+                    analysis["loudness_analysis_error"],
+                )
+                if error is not None
+            ]
+            if errors:
+                failures.append(
+                    {
+                        "sample_id": result["sample_id"],
+                        "error": "; ".join(errors),
+                    }
+                )
+        db.commit()
+
+    return {
+        "total": total,
+        "analysed": len(results),
+        "failed": len(failures),
+        "bpm_updated": bpm_updated,
+        "loudness_updated": loudness_updated,
         "failures": failures,
     }
 
@@ -759,6 +911,7 @@ def duplicate_sample(sample_id: int) -> dict:
             session_id=source.session_id,
             song_id=source.song_id,
             duration_seconds=source.duration_seconds,
+            loudness_lufs=source.loudness_lufs,
             preview_start_seconds=source.preview_start_seconds,
             preview_end_seconds=source.preview_end_seconds,
             bpm=source.bpm,

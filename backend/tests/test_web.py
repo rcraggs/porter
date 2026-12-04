@@ -1367,6 +1367,56 @@ def test_sample_preview_range_can_be_reset(client, audio_sample):
 
 
 @pytest.mark.parametrize(
+    ("method", "url_suffix", "payload"),
+    [
+        ("patch", "", {"preview_start_seconds": 3.0}),
+        ("put", "/preview", {"start_seconds": 3.0, "end_seconds": None}),
+    ],
+)
+def test_preview_change_invalidates_loudness(
+    client, audio_sample, test_database, method, url_suffix, payload
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        sample.loudness_lufs = -24.1
+        db.commit()
+
+    response = getattr(client, method)(
+        f"/api/samples/{sample_id}{url_suffix}",
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["loudness_lufs"] is None
+
+
+def test_unchanged_preview_preserves_loudness(
+    client, audio_sample, test_database
+):
+    sample_id, _ = audio_sample
+    TestSessionLocal, _ = test_database
+    with TestSessionLocal() as db:
+        sample = db.get(Sample, sample_id)
+        sample.preview_start_seconds = 2.0
+        sample.preview_end_seconds = 10.0
+        sample.loudness_lufs = -24.1
+        db.commit()
+
+    response = client.patch(
+        f"/api/samples/{sample_id}",
+        json={
+            "preview_start_seconds": 2.0,
+            "preview_end_seconds": 10.0,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["loudness_lufs"] == -24.1
+
+
+@pytest.mark.parametrize(
     ("start", "end", "detail"),
     [
         (-1.0, 5.0, "Preview start must not be negative"),

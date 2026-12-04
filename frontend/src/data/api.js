@@ -80,5 +80,11 @@ export function withQuery(path, values = {}) {
 
 export async function checkServerHealth({ signal } = {}) {
   const response = await request("/api/health", { signal });
-  return response?.status === "ok";
+  if (response?.status !== "ok") {
+    throw new ApiError("The application server is not healthy.", {
+      status: 503,
+      details: response,
+    });
+  }
+  return response;
 }

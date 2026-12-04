@@ -58,7 +58,10 @@ import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
 import "../components/SampleCard.css";
 import TagSummary from "../components/TagSummary";
-import { isSampleReviewed } from "../utils/sampleReview";
+import {
+  isSampleReviewed,
+  reanalyseSampleOnClose,
+} from "../utils/sampleReview";
 
 
 export const STATUS_ORDER = {
@@ -857,8 +860,12 @@ export default function SamplesPage() {
         categories={tagCategories.filter((category) => category.applies_to_samples)}
         songs={songs}
         onClose={() => {
+          const sample = selectedSample;
           setStopPreviewPlaybackToken((current) => current + 1);
           setSelectedSampleId(null);
+          reanalyseSampleOnClose(sample, (sampleId) =>
+            reanalyseSample(sampleId).catch(() => {})
+          );
         }}
         onUpdate={updateSample}
         onInheritSongMetadata={inheritSampleSongMetadata}
@@ -910,7 +917,15 @@ export default function SamplesPage() {
           </Stack>
 
           <Stack gap="sm">
-            <Title order={3} size="h5">Display</Title>
+            <Title order={3} size="h5">Preferences</Title>
+            <Switch
+              label="Normalise volume"
+              description="Balance sample playback using measured loudness."
+              checked={player.normalisationEnabled}
+              onChange={(event) =>
+                player.setNormalisationEnabled(event.currentTarget.checked)
+              }
+            />
             <Switch
               label="Show status icons"
               description="Show an icon beside song and sample titles."

@@ -1,14 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { checkServerHealth } from "../data/api";
+import { getMetadata, setMetadata } from "../data/db";
+import {
+  DEFAULT_NORMALISATION,
+  normalisationConfig,
+} from "../audio/normalisation";
 
 const ServerStatusContext = createContext(null);
 const CHECK_INTERVAL_MS = 15_000;
 const HEALTH_TIMEOUT_MS = 3_000;
+const NORMALISATION_CACHE_KEY = "normalisationConfig";
 
 export function ServerStatusProvider({ children }) {
   const [status, setStatus] = useState("checking");
   const [lastCheckedAt, setLastCheckedAt] = useState(null);
+  const [normalisation, setNormalisation] = useState(DEFAULT_NORMALISATION);
   const requestIdRef = useRef(0);
+  const receivedNormalisationRef = useRef(false);
 
   const checkNow = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -16,12 +24,20 @@ export function ServerStatusProvider({ children }) {
     const timeout = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
 
     try {
-      const healthy = await checkServerHealth({ signal: controller.signal });
+      const health = await checkServerHealth({ signal: controller.signal });
+      const nextNormalisation = normalisationConfig(health.normalisation);
+      receivedNormalisationRef.current = true;
       if (requestId === requestIdRef.current) {
-        setStatus(healthy ? "online" : "offline");
+        setStatus("online");
         setLastCheckedAt(new Date());
+        setNormalisation(nextNormalisation);
+        void setMetadata(NORMALISATION_CACHE_KEY, nextNormalisation)
+          .catch((error) => console.error(
+            "Unable to cache normalisation configuration",
+            error,
+          ));
       }
-      return healthy;
+      return true;
     } catch {
       if (requestId === requestIdRef.current) {
         setStatus("offline");
@@ -34,6 +50,15 @@ export function ServerStatusProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    getMetadata(NORMALISATION_CACHE_KEY)
+      .then((cached) => {
+        if (cached && !receivedNormalisationRef.current) {
+          setNormalisation(normalisationConfig(cached));
+        }
+      })
+      .catch((error) => {
+        console.error("Unable to read cached normalisation configuration", error);
+      });
     checkNow();
     const interval = window.setInterval(checkNow, CHECK_INTERVAL_MS);
     const handleOnline = () => checkNow();
@@ -52,6 +77,7 @@ export function ServerStatusProvider({ children }) {
         serverAvailable: status === "online",
         checking: status === "checking",
         lastCheckedAt,
+        normalisation,
         checkNow,
       }}
     >

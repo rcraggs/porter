@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 import re
 
+import app.diagnostics as diagnostics
 from app.config import load_config
 
 
@@ -70,6 +71,69 @@ minimum_score = 20
 
     assert config["database"]["url"] == "sqlite:///test.db"
     assert config["candidate_scoring"]["requested_purpose"] == 50
+    assert config["normalisation"] == {
+        "target_lufs": -20.0,
+        "max_gain_db": 20.0,
+        "max_true_peak_dbtp": -1.0,
+    }
+
+
+def test_normalisation_uses_environment_overrides(tmp_path, monkeypatch):
+    config_path = write_config(
+        tmp_path,
+        VALID_CONFIG_WITH_SCORING.replace(
+            "[candidate_scoring]",
+            """[normalisation]
+target_lufs = -18
+max_gain_db = 12
+max_true_peak_dbtp = -2
+
+[candidate_scoring]""",
+        ),
+    )
+    monkeypatch.setenv("NORMALISATION_TARGET_LUFS", "-21")
+    monkeypatch.setenv("NORMALISATION_MAX_GAIN_DB", "18")
+
+    config = load_config(config_path)
+
+    assert config["normalisation"] == {
+        "target_lufs": -21,
+        "max_gain_db": 18,
+        "max_true_peak_dbtp": -2,
+    }
+
+
+def test_diagnostics_expose_normalisation_config(tmp_path, monkeypatch):
+    config_path = tmp_path / "config.toml"
+    config_path.write_text("")
+    config = {
+        "database": {"url": "sqlite://"},
+        "storage": {"inbox": "/tmp/inbox", "library": "/tmp/library"},
+        "normalisation": {
+            "target_lufs": -22,
+            "max_gain_db": 14,
+            "max_true_peak_dbtp": -1.5,
+        },
+    }
+    monkeypatch.setattr(diagnostics, "get_config_path", lambda: config_path)
+    monkeypatch.setattr(
+        diagnostics,
+        "load_config",
+        lambda _path=None: config,
+    )
+    monkeypatch.setattr(
+        diagnostics,
+        "_migration_state",
+        lambda _connection, _backend_dir: {
+            "current": [],
+            "head": [],
+            "is_current": True,
+        },
+    )
+
+    result = diagnostics.collect_diagnostics()
+
+    assert result["normalisation"] == config["normalisation"]
 
 
 def test_missing_config_file():

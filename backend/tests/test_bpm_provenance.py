@@ -271,6 +271,118 @@ def test_worker_failure_returns_clear_error_without_changes(
         assert sample.bpm_source == "analysis"
 
 
+def test_single_reanalysis_refreshes_loudness_from_current_range(
+    client, database, monkeypatch
+):
+    Session, library = database
+    sample_id = add_sample(
+        Session, library, "range.wav", time_signature="6/8", source="analysis"
+    )
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        sample.duration_seconds = 20
+        sample.preview_start_seconds = 4
+        sample.preview_end_seconds = 13
+        sample.loudness_lufs = -30
+        db.commit()
+
+    def analyse(files):
+        assert files[0]["start_seconds"] == 4
+        assert files[0]["end_seconds"] == 13
+        return [{
+            **files[0],
+            "duration_seconds": 20,
+            "bpm": None,
+            "beat_confidence": None,
+            "bpm_analysis_error": "ValueError: no beats",
+            "loudness_lufs": -22.8,
+            "loudness_analysis_error": None,
+        }]
+
+    monkeypatch.setattr(web, "analyse_bpm_batch", analyse)
+    response = client.post(f"/api/samples/{sample_id}/reanalyse")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sample"]["loudness_lufs"] == -22.8
+    assert body["sample"]["time_signature"] == "6/8"
+    assert body["analysis"]["bpm_analysis_error"] == "ValueError: no beats"
+    assert body["analysis"]["loudness_updated"] is True
+
+
+def test_reanalysis_failure_preserves_applicable_loudness(
+    client, database, monkeypatch
+):
+    Session, library = database
+    sample_id = add_sample(Session, library, "keep.wav")
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        sample.duration_seconds = 20
+        sample.loudness_lufs = -23.5
+        db.commit()
+
+    monkeypatch.setattr(
+        web,
+        "analyse_bpm_batch",
+        lambda files: [{
+            **files[0],
+            "duration_seconds": 20,
+            "bpm": 90,
+            "beat_confidence": 0.8,
+            "bpm_analysis_error": None,
+            "loudness_lufs": None,
+            "loudness_analysis_error": "ValueError: silence",
+        }],
+    )
+
+    response = client.post(f"/api/samples/{sample_id}/reanalyse")
+
+    assert response.status_code == 200
+    assert response.json()["sample"]["loudness_lufs"] == -23.5
+
+
+def test_stale_reanalysis_result_is_discarded(
+    client, database, monkeypatch
+):
+    Session, library = database
+    sample_id = add_sample(Session, library, "concurrent.wav")
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        sample.duration_seconds = 20
+        sample.preview_start_seconds = 4
+        sample.preview_end_seconds = 13
+        sample.loudness_lufs = -20
+        db.commit()
+
+    def analyse(files):
+        with Session() as db:
+            sample = db.get(Sample, sample_id)
+            sample.preview_start_seconds = 5
+            sample.preview_end_seconds = 12
+            sample.loudness_lufs = None
+            db.commit()
+        return [{
+            **files[0],
+            "duration_seconds": 20,
+            "bpm": 90,
+            "beat_confidence": 0.8,
+            "bpm_analysis_error": None,
+            "loudness_lufs": -24,
+            "loudness_analysis_error": None,
+        }]
+
+    monkeypatch.setattr(web, "analyse_bpm_batch", analyse)
+    response = client.post(f"/api/samples/{sample_id}/reanalyse")
+
+    assert response.status_code == 200
+    assert response.json()["analysis"]["stale"] is True
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        assert sample.preview_start_seconds == 5
+        assert sample.preview_end_seconds == 12
+        assert sample.loudness_lufs is None
+
+
 def test_bulk_reanalysis_batches_and_isolates_file_failures(
     client, database, monkeypatch
 ):
@@ -328,6 +440,7 @@ def test_bulk_reanalysis_batches_and_isolates_file_failures(
         "analysed": 4,
         "failed": 1,
         "bpm_updated": 2,
+        "loudness_updated": 0,
         "manual_bpm_preserved": 1,
         "song_bpm_preserved": 1,
         "failures": [{"sample_id": ids["failed"], "error": "decode failed"}],
@@ -347,3 +460,40 @@ def test_bulk_reanalysis_batches_and_isolates_file_failures(
             db.get(Sample, sample_id).time_signature == "4/4"
             for sample_id in ids.values()
         )
+
+
+def test_catch_up_selects_only_samples_with_null_loudness(
+    client, database, monkeypatch
+):
+    Session, library = database
+    missing_id = add_sample(Session, library, "missing.wav")
+    current_id = add_sample(Session, library, "current.wav")
+    with Session() as db:
+        db.get(Sample, missing_id).duration_seconds = 3
+        current = db.get(Sample, current_id)
+        current.duration_seconds = 3
+        current.loudness_lufs = -19
+        db.commit()
+    calls = []
+
+    def analyse(files):
+        calls.append(files)
+        return [{
+            **item,
+            "duration_seconds": 3,
+            "bpm": 100,
+            "beat_confidence": 0.7,
+            "bpm_analysis_error": None,
+            "loudness_lufs": -20.5,
+            "loudness_analysis_error": None,
+        } for item in files]
+
+    monkeypatch.setattr(web, "analyse_bpm_batch", analyse)
+    response = client.post("/api/samples/reanalyse-missing-loudness")
+
+    assert response.status_code == 200
+    assert [item["sample_id"] for item in calls[0]] == [missing_id]
+    assert response.json()["loudness_updated"] == 1
+    with Session() as db:
+        assert db.get(Sample, missing_id).loudness_lufs == -20.5
+        assert db.get(Sample, current_id).loudness_lufs == -19

@@ -6,6 +6,16 @@ from pathlib import Path
 import tomllib
 
 CONFIG_PATH_ENV = "MUSIC_SAMPLES_CONFIG"
+NORMALISATION_ENV = {
+    "target_lufs": "NORMALISATION_TARGET_LUFS",
+    "max_gain_db": "NORMALISATION_MAX_GAIN_DB",
+    "max_true_peak_dbtp": "NORMALISATION_MAX_TRUE_PEAK_DBTP",
+}
+NORMALISATION_DEFAULTS = {
+    "target_lufs": -20.0,
+    "max_gain_db": 20.0,
+    "max_true_peak_dbtp": -1.0,
+}
 
 
 def set_config_path(path: str | Path) -> Path:
@@ -37,6 +47,19 @@ def load_config(path: str | Path | None = None) -> dict:
         raise ValueError(f"Configuration path is not a file: {config_path}")
     with config_path.open("rb") as file:
         config = tomllib.load(file)
+    normalisation = config.get("normalisation")
+    if normalisation is not None and not isinstance(normalisation, dict):
+        raise ValueError("[normalisation] configuration section must be a table")
+    resolved_normalisation = {}
+    for name, default in NORMALISATION_DEFAULTS.items():
+        configured = (normalisation or {}).get(name, default)
+        environment_value = os.getenv(NORMALISATION_ENV[name])
+        resolved_normalisation[name] = (
+            float(environment_value)
+            if environment_value not in (None, "")
+            else configured
+        )
+    config["normalisation"] = resolved_normalisation
     _validate_config(config)
     return config
 
@@ -56,6 +79,14 @@ def _validate_config(config: dict) -> None:
         raise ValueError("Missing storage.inbox configuration value")
     if not storage.get("library"):
         raise ValueError("Missing storage.library configuration value")
+
+    normalisation = config["normalisation"]
+    for name in NORMALISATION_DEFAULTS:
+        value = normalisation.get(name)
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ValueError(f"normalisation.{name} must be a number")
+    if normalisation["max_gain_db"] < 0:
+        raise ValueError("normalisation.max_gain_db must not be negative")
 
     scoring = config.get("candidate_scoring")
     if not isinstance(scoring, dict):

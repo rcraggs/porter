@@ -123,6 +123,10 @@ def persist_ingest_batch(
                         created_sessions += 1
                     session_cache[session_code] = recording_session
 
+                bpm_analysis_error = item.get(
+                    "bpm_analysis_error",
+                    item.get("analysis_error"),
+                )
                 db.add(
                     Sample(
                         filename=item["filename"],
@@ -133,24 +137,25 @@ def persist_ingest_batch(
                         duration_seconds=item.get("duration_seconds"),
                         bpm=(
                             item.get("bpm")
-                            if item.get("analysis_error") is None
+                            if bpm_analysis_error is None
                             and item.get("bpm") is not None
                             else None
                         ),
                         beat_confidence=(
                             item.get("beat_confidence")
-                            if item.get("analysis_error") is None
+                            if bpm_analysis_error is None
                             and item.get("bpm") is not None
                             else None
                         ),
                         bpm_source=(
                             "analysis"
-                            if item.get("analysis_error") is None
+                            if bpm_analysis_error is None
                             and item.get("bpm") is not None
                             else None
                         ),
                         time_signature=None,
-                        analysis_error=item.get("analysis_error"),
+                        loudness_lufs=item.get("loudness_lufs"),
+                        analysis_error=bpm_analysis_error,
                     )
                 )
                 seen_hashes.add(content_hash)

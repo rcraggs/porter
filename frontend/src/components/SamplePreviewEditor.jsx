@@ -1,5 +1,10 @@
 import { ActionIcon, Group, Stack, Text } from "@mantine/core";
-import { IconCaretLeftRight, IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
+import {
+  IconCaretLeftRight,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconPlayerStop,
+} from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js";
@@ -125,6 +130,16 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
           onClick={() => player.playOrToggle(sample)}
           aria-label={active && player.isPlaying ? "Pause" : "Play preview"}>
           {active && player.isPlaying ? <IconPlayerPause size={18} /> : <IconPlayerPlay size={18} />}
+        </ActionIcon>
+        <ActionIcon
+          variant="subtle"
+          radius="xl"
+          disabled={!ready || saving}
+          onClick={() => player.stopAtRegionStart(sample)}
+          aria-label="Stop and return to preview start"
+          title="Stop and return to preview start"
+        >
+          <IconPlayerStop size={18} />
         </ActionIcon>
         <ActionIcon variant="subtle" radius="xl" disabled={!ready || saving}
           onClick={resetRange} aria-label="Reset preview range" title="Reset preview range">

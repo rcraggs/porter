@@ -83,6 +83,7 @@ def make_sample(
         "duration_seconds": 120.5,
         "bpm": 118.2,
         "beat_confidence": 3.7,
+        "loudness_lufs": -22.5,
         "time_signature": "4/4",
         "analysis_error": None,
     }
@@ -127,6 +128,7 @@ def test_persist_ingest_batch_creates_session_and_sample(
         assert sample.bpm == 118.2
         assert sample.beat_confidence == 3.7
         assert sample.bpm_source == "analysis"
+        assert sample.loudness_lufs == -22.5
         assert sample.time_signature is None
         assert sample.analysis_error is None
         assert sample.triaged_at is None
@@ -134,6 +136,22 @@ def test_persist_ingest_batch_creates_session_and_sample(
 
         assert sample.session_id == recording_session.id
         assert sample.song_id is None
+
+
+def test_ingest_keeps_loudness_failure_without_blocking_sample(test_database):
+    item = make_sample()
+    item["bpm"] = 120
+    item["bpm_analysis_error"] = None
+    item["loudness_lufs"] = None
+    item["loudness_analysis_error"] = "ValueError: silence"
+
+    result = persist_ingest_batch([item])
+
+    assert result["created_samples"] == 1
+    with test_database() as db:
+        sample = db.scalar(select(Sample))
+        assert sample.bpm == 120
+        assert sample.loudness_lufs is None
 
 
 def test_files_in_same_session_share_database_session(

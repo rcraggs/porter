@@ -33,6 +33,7 @@ import { samplesRepository } from "../data/samplesRepository";
 import { songsRepository } from "../data/songsRepository";
 import TagSummary from "../components/TagSummary";
 import { samplesNeedSongMetadata } from "../utils/songMetadata";
+import { reanalyseSampleOnClose } from "../utils/sampleReview";
 
 
 function songStatus(song) {
@@ -702,8 +703,12 @@ export default function SongPage() {
         )}
         songs={songs}
         onClose={() => {
+          const sample = selectedSample;
           setStopPreviewPlaybackToken((current) => current + 1);
           setSelectedSampleId(null);
+          reanalyseSampleOnClose(sample, (sampleId) =>
+            reanalyseSample(sampleId).catch(() => {})
+          );
         }}
         onUpdate={updateSample}
         onInheritSongMetadata={inheritSampleSongMetadata}
@@ -779,8 +784,17 @@ export default function SongPage() {
 
           <Stack gap="sm">
             <Title order={3} size="h5">
-              Display
+              Preferences
             </Title>
+
+            <Switch
+              label="Normalise volume"
+              description="Balance sample playback using measured loudness."
+              checked={player.normalisationEnabled}
+              onChange={(event) =>
+                player.setNormalisationEnabled(event.currentTarget.checked)
+              }
+            />
 
             <Switch
               label="Show status icons"
