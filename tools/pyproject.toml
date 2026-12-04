@@ -1,0 +1,14 @@
+[project]
+name = "music-samples-bpm-worker"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "beat-this==1.1.0",
+    "torch==2.2.2",
+    "torchaudio==2.2.2",
+    "numpy>=1.26,<2",
+    "soundfile",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'darwin' and platform_machine == 'x86_64'"]
