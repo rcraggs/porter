@@ -350,7 +350,7 @@ export default function SamplesPage() {
     for (const sample of filteredSamples) {
       const key = sample.song
         ? `song:${sample.song.id}`
-        : sample.triaged_at
+        : sample.allocation_status === "unallocated"
           ? "unassigned"
           : "inbox";
       if (!grouped.has(key)) grouped.set(key, { key, song: sample.song, samples: [] });
@@ -488,22 +488,39 @@ export default function SamplesPage() {
     }
   }
 
-  async function confirmSampleBpm(sampleId) {
+  async function leaveSampleUnassigned(sampleId) {
     setSavingSample(true);
     setError(null);
     try {
-      const updatedSample = await samplesRepository.confirmBpm(sampleId);
+      const updated = await samplesRepository.leaveUnassigned(sampleId);
       setSamples((current) =>
         current.map((sample) =>
-          sample.id === sampleId
-            ? { ...sample, ...updatedSample }
-            : sample,
+          sample.id === sampleId ? { ...sample, ...updated } : sample
         ),
       );
-      return updatedSample;
-    } catch (err) {
-      setError(err.message);
-      throw err;
+      return updated;
+    } catch (error) {
+      setError(error.message);
+      throw error;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function returnSampleToInbox(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updated = await samplesRepository.moveToInbox(sampleId);
+      setSamples((current) =>
+        current.map((sample) =>
+          sample.id === sampleId ? { ...sample, ...updated } : sample
+        ),
+      );
+      return updated;
+    } catch (error) {
+      setError(error.message);
+      throw error;
     } finally {
       setSavingSample(false);
     }
@@ -632,7 +649,12 @@ export default function SamplesPage() {
       const result = await assignSampleToSong(sampleId, song?.id ?? null);
       setSamples((current) => current.map((sample) =>
         sample.id === sampleId
-          ? { ...sample, song: song ?? null, triaged_at: result.triaged_at }
+          ? {
+              ...sample,
+              song: song ?? null,
+              triaged_at: result.triaged_at,
+              allocation_status: result.allocation_status,
+            }
           : sample
       ));
     } catch (err) {
@@ -654,6 +676,7 @@ export default function SamplesPage() {
             ? {
                 ...item,
                 song: result.song,
+                allocation_status: null,
               }
             : item,
         ),
@@ -687,7 +710,9 @@ export default function SamplesPage() {
             target.sample.id,
           ]);
           setSamples((current) => current.map((sample) =>
-            result.sample_ids.includes(sample.id) ? { ...sample, song: result.song } : sample
+            result.sample_ids.includes(sample.id)
+              ? { ...sample, song: result.song, allocation_status: null }
+              : sample
           ));
         }
       }
@@ -879,8 +904,9 @@ export default function SamplesPage() {
         onCreateSong={() =>
           createSongFromSample(selectedSample)
         }
+        onLeaveUnassigned={() => leaveSampleUnassigned(selectedSample.id)}
+        onReturnToInbox={() => returnSampleToInbox(selectedSample.id)}
         onReview={() => reviewSample(selectedSample.id)}
-        onConfirmBpm={confirmSampleBpm}
         onReanalyse={reanalyseSample}
         onDuplicate={duplicateSample}
         onDelete={deleteSample}

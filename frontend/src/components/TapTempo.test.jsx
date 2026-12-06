@@ -31,13 +31,12 @@ describe("TapTempo", () => {
     expect(closestBpmOption(126, options)).toBe(130);
   });
 
-  it("reveals reset and apply only after tapping, then resets after apply", async () => {
+  it("stores a tapped BPM through the draft callback without resetting it", async () => {
     const user = userEvent.setup();
     const now = vi.spyOn(performance, "now")
       .mockReturnValueOnce(1000)
       .mockReturnValueOnce(1500);
     const onApply = vi.fn();
-    const onActiveChange = vi.fn();
     const view = render(
       createElement(
         MantineProvider,
@@ -45,25 +44,24 @@ describe("TapTempo", () => {
         createElement(TapTempo, {
           options: [{ value: "120" }],
           onApply,
-          onActiveChange,
         }),
       ),
     );
 
-    expect(view.queryByRole("button", { name: "Reset tap tempo" })).toBeNull();
+    expect(view.getByRole("button", { name: "Reset tap tempo" }).disabled)
+      .toBe(true);
     await user.click(screen.getByRole("button", { name: "Tap tempo" }));
-    expect(onActiveChange).toHaveBeenCalledWith(true);
     await user.click(screen.getByRole("button", { name: "Tap tempo" }));
 
     const apply = within(view.container).getByRole("button", {
-      name: "Apply tapped BPM",
+      name: "Save tapped BPM",
     });
     expect(apply.disabled).toBe(false);
     await user.click(apply);
 
     expect(onApply).toHaveBeenCalledWith(120);
-    expect(onActiveChange).toHaveBeenLastCalledWith(false);
-    expect(view.queryByRole("button", { name: "Reset tap tempo" })).toBeNull();
+    expect(view.getByRole("button", { name: "Reset tap tempo" }).disabled)
+      .toBe(false);
     now.mockRestore();
   });
 });

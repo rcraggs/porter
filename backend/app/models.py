@@ -198,6 +198,9 @@ class Sample(Base):
     triaged_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    allocation_status: Mapped[str | None] = mapped_column(
+        String, nullable=True
+    )
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     loudness_lufs: Mapped[float | None] = mapped_column(Float, nullable=True)
     preview_start_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)

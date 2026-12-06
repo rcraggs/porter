@@ -218,16 +218,31 @@ export default function SongPage() {
     }
   }
 
-  async function confirmSampleBpm(sampleId) {
+  async function leaveSampleUnassigned(sampleId) {
     setSavingSample(true);
     setError(null);
     try {
-      const updatedSample = await samplesRepository.confirmBpm(sampleId);
-      replaceSample(updatedSample);
-      return updatedSample;
-    } catch (err) {
-      setError(err.message);
-      throw err;
+      const updated = await samplesRepository.leaveUnassigned(sampleId);
+      replaceSample(updated);
+      return updated;
+    } catch (error) {
+      setError(error.message);
+      throw error;
+    } finally {
+      setSavingSample(false);
+    }
+  }
+
+  async function returnSampleToInbox(sampleId) {
+    setSavingSample(true);
+    setError(null);
+    try {
+      const updated = await samplesRepository.moveToInbox(sampleId);
+      replaceSample(updated);
+      return updated;
+    } catch (error) {
+      setError(error.message);
+      throw error;
     } finally {
       setSavingSample(false);
     }
@@ -720,8 +735,9 @@ export default function SongPage() {
           moveSampleToSong(selectedSample.id, null)
         }
         onCreateSong={() => createSongFromSample(selectedSample)}
+        onLeaveUnassigned={() => leaveSampleUnassigned(selectedSample.id)}
+        onReturnToInbox={() => returnSampleToInbox(selectedSample.id)}
         onReview={() => reviewSample(selectedSample.id)}
-        onConfirmBpm={confirmSampleBpm}
         onReanalyse={reanalyseSample}
         onDuplicate={duplicateSample}
         onDelete={deleteSample}

@@ -67,6 +67,24 @@ def add_sample(
         return sample.id
 
 
+def test_allocation_state_does_not_change_review_state(client, database):
+    Session, library = database
+    sample_id = add_sample(Session, library, "allocation.wav")
+
+    unallocated = client.post(
+        f"/api/samples/{sample_id}/triage/unassigned"
+    )
+    assert unallocated.json()["allocation_status"] == "unallocated"
+    assert unallocated.json()["triaged_at"] is None
+
+    inbox = client.post(f"/api/samples/{sample_id}/triage/inbox")
+    assert inbox.json()["allocation_status"] is None
+    assert inbox.json()["triaged_at"] is None
+
+    with Session() as db:
+        assert db.get(Sample, sample_id).allocation_status is None
+
+
 def test_manual_bpm_edit_and_clear_set_provenance(client, database):
     Session, library = database
     sample_id = add_sample(Session, library, "edit.wav")

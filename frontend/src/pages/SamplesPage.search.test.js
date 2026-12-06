@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import SampleCard from "../components/SampleCard";
 import { hasValidLoudness } from "../components/SamplePreviewEditor";
 import {
-  SampleEditorActions,
+  AdvancedSampleActions,
   SampleReviewAction,
 } from "../components/SampleEditorDrawer";
 import {
@@ -217,30 +217,32 @@ describe("review indicators", () => {
   });
 });
 
-describe("SampleEditorActions", () => {
-  it("places a non-destructive Re-analyse action next to Delete", () => {
+describe("AdvancedSampleActions", () => {
+  it("places Re-analyse with the other advanced actions", async () => {
+    const user = userEvent.setup();
     const onReanalyse = vi.fn();
     const view = render(
       createElement(
         MantineProvider,
         null,
-        createElement(SampleEditorActions, {
+        createElement(AdvancedSampleActions, {
           sample: samples[0],
           saving: false,
           reanalysing: false,
           onDuplicate: vi.fn(),
           onReanalyse,
           onDelete: vi.fn(),
+          onResetName: vi.fn(),
         }),
       ),
     );
 
-    const buttons = within(view.container).getAllByRole("button");
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      "Duplicate sample",
-      "Re-analyse",
-      "Delete sample",
-    ]);
+    await user.click(
+      within(view.container).getByRole("button", { name: "Advanced" }),
+    );
+    expect(await screen.findByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reset name" })).toBeTruthy();
     const reanalyse = within(view.container).getByRole("button", {
       name: "Re-analyse",
     });
@@ -252,25 +254,32 @@ describe("SampleEditorActions", () => {
     expect(onReanalyse).toHaveBeenCalledOnce();
   });
 
-  it("prevents a second re-analysis while one is running", () => {
+  it("prevents a second re-analysis while one is running", async () => {
+    const user = userEvent.setup();
     const view = render(
       createElement(
         MantineProvider,
         null,
-        createElement(SampleEditorActions, {
+        createElement(AdvancedSampleActions, {
           sample: samples[0],
           saving: false,
           reanalysing: true,
           onDuplicate: vi.fn(),
           onReanalyse: vi.fn(),
           onDelete: vi.fn(),
+          onResetName: vi.fn(),
         }),
       ),
     );
 
+    await user.click(
+      within(view.container).getByRole("button", { name: "Advanced" }),
+    );
     expect(
-      within(view.container).getByRole("button", { name: "Re-analyse" })
-        .disabled,
+      within(view.container).getByRole("button", {
+        name: "Re-analyse",
+        hidden: true,
+      }).disabled,
     ).toBe(true);
   });
 });

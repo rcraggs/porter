@@ -231,6 +231,7 @@ def serialise_sample(db, sample: Sample) -> dict:
         "song": serialise_song(db, sample.song) if sample.song else None,
         "triaged_at": sample.triaged_at.isoformat() if sample.triaged_at else None,
         "reviewed": sample.reviewed,
+        "allocation_status": sample.allocation_status,
         "duration_seconds": sample.duration_seconds,
         "loudness_lufs": sample.loudness_lufs,
         "preview_start_seconds": sample.preview_start_seconds,
@@ -905,6 +906,7 @@ def duplicate_sample(sample_id: int) -> dict:
             created_at=source.created_at,
             session_id=source.session_id,
             song_id=source.song_id,
+            allocation_status=source.allocation_status,
             duration_seconds=source.duration_seconds,
             loudness_lufs=source.loudness_lufs,
             preview_start_seconds=source.preview_start_seconds,
@@ -1004,6 +1006,7 @@ def assign_sample_to_song(sample_id: int, update: SampleSongUpdate) -> dict:
         if update.song_id is not None and db.get(Song, update.song_id) is None:
             raise HTTPException(status_code=404, detail="Song not found")
         sample.song_id = update.song_id
+        sample.allocation_status = None
         db.commit()
         db.refresh(sample)
         return {
@@ -1015,6 +1018,7 @@ def assign_sample_to_song(sample_id: int, update: SampleSongUpdate) -> dict:
                 else None
             ),
             "reviewed": sample.reviewed,
+            "allocation_status": sample.allocation_status,
         }
 
 
@@ -1040,6 +1044,7 @@ def triage_sample_unassigned(sample_id: int) -> dict:
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
         sample.song_id = None
+        sample.allocation_status = "unallocated"
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -1052,6 +1057,7 @@ def return_sample_to_inbox(sample_id: int) -> dict:
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
         sample.song_id = None
+        sample.allocation_status = None
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -1631,6 +1637,7 @@ def create_song_from_sample(sample_id: int) -> dict:
         db.add(song)
         db.flush()
         sample.song_id = song.id
+        sample.allocation_status = None
         db.commit()
         db.refresh(song)
         return {
@@ -1680,6 +1687,7 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
         db.flush()
         for sample in samples:
             sample.song_id = song.id
+            sample.allocation_status = None
         db.commit()
         db.refresh(song)
         return {

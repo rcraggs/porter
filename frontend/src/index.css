@@ -237,45 +237,74 @@ button {
   border-color: var(--app-outline) !important;
 }
 
-.sample-controls-grid {
+.sample-editor-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--mantine-spacing-sm);
+}
+
+.sample-information-view {
   display: grid;
-  grid-template-columns:
-    200px
-    130px
-    110px
-    minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sample-information-edit-fields {
+  display: grid;
+  grid-template-columns: 140px 140px minmax(0, 1fr);
   gap: 8px;
-  align-items: end;
-  width: 100%;
+  align-items: start;
 }
 
-.sample-controls-grid.tap-tempo-active {
-  grid-template-columns:
-    200px
-    140px
-    minmax(0, 1fr);
-}
-
-.sample-controls-grid > *,
-.sample-controls-grid .mantine-InputWrapper-root,
-.sample-controls-grid .mantine-Select-root {
+.sample-information-edit-fields > * {
   min-width: 0;
-}
-
-.sample-controls-tap,
-.sample-controls-bpm,
-.sample-controls-time-signature,
-.sample-controls-notes {
-  width: 100%;
 }
 
 .tap-tempo-controls {
   min-width: 0;
 }
 
+.tap-tempo-button {
+  min-width: 112px;
+  min-height: 50px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--app-outline-strong);
+  border-radius: var(--mantine-radius-md);
+  color: var(--app-accent-strong);
+  background: color-mix(in srgb, var(--app-accent) 12%, white);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+.tap-tempo-button.is-pressed {
+  transform: translateY(1px);
+  background: color-mix(in srgb, var(--app-accent) 24%, white);
+}
+
 .tap-tempo-value {
-  width: 46px;
+  min-width: 74px;
   line-height: 36px;
+}
+
+.sample-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sample-reanalysis-result {
+  position: absolute;
+  left: var(--mantine-spacing-sm);
+  right: var(--mantine-spacing-sm);
+  bottom: var(--mantine-spacing-sm);
+  z-index: 10;
 }
 
 .sample-card:focus-visible,
@@ -336,101 +365,30 @@ button {
     border-inline: 0;
   }
 
-  .sample-controls-grid {
-    grid-template-columns:
-      minmax(132px, 1.1fr)
-      140px
-      140px;
-    gap: 6px;
+  .sample-information-view,
+  .sample-information-edit-fields {
+    grid-template-columns: 140px 140px minmax(0, 1fr);
   }
 
-  .sample-controls-grid.tap-tempo-active {
-    grid-template-columns:
-      minmax(132px, 1.1fr)
-      140px;
-  }
-
-  .sample-controls-notes {
+  .sample-information-notes,
+  .sample-information-edit-fields > :last-child {
     grid-column: 1 / -1;
-  }
-
-  .sample-controls-time-signature .mantine-Input-input {
-    font-size: 13px;
   }
 }
 
 @media (max-width: 24em) {
-  .sample-controls-grid {
-    grid-template-columns:
-      140px
-      140px;
-    gap: 2px;
+  .sample-information-view,
+  .sample-information-edit-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .sample-controls-grid.tap-tempo-active {
-    grid-template-columns:
-      140px;
+  .sample-information,
+  .sample-advanced-grid {
+    gap: 6px;
   }
 
-  .sample-controls-tap {
-    grid-column: 1 / -1;
-  }
-
-  .tap-tempo-controls {
-    gap: 1px;
-  }
-
-  .tap-tempo-value {
-    width: 17px;
-    font-size: 8px !important;
-    line-height: 28px;
-  }
-
-  .tap-tempo-action {
-    width: 20px !important;
-    min-width: 20px !important;
-    height: 20px !important;
-  }
-
-  .sample-controls-grid .mantine-InputWrapper-label {
-    font-size: 10px;
-  }
-
-  .sample-controls-grid .mantine-Input-input {
-    min-height: 30px;
-    height: 30px;
-    padding-inline: 6px;
-    font-size: 9px;
-  }
-
-  .sample-controls-grid .mantine-Input-section {
-    width: 20px;
-  }
-
-  .sample-controls-grid .mantine-Input-section[data-position="right"] {
-    gap: 0;
-  }
-
-  .sample-controls-bpm .mantine-Input-input {
-    padding-left: 2px;
-    padding-right: 22px !important;
-    font-size: 6.5px;
-  }
-
-  .sample-controls-bpm .mantine-Input-section[data-position="right"] {
-    width: 22px !important;
-  }
-
-  .sample-controls-bpm .mantine-Input-section button {
-    width: 11px;
-    min-width: 11px;
-    padding: 0;
-  }
-
-  .sample-controls-bpm .mantine-Input-section svg,
-  .sample-controls-time-signature .mantine-Input-section svg {
-    width: 12px;
-    height: 12px;
+  .tap-tempo-button {
+    min-width: 100px;
   }
 
   .sample-controls-time-signature .mantine-Input-input {

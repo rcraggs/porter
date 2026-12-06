@@ -1,44 +1,31 @@
 import { ActionIcon, Group, Text } from "@mantine/core";
 import {
-  IconArrowRight,
+  IconDeviceFloppy,
   IconHandFinger,
   IconRotate,
 } from "@tabler/icons-react";
 import { useRef, useState } from "react";
-import {
-  calculateTapBpm,
-  closestBpmOption,
-} from "../audio/tapTempo";
+import { calculateTapBpm, closestBpmOption } from "../audio/tapTempo";
 
 const MAX_INTERVALS = 7;
 const NEW_MEASUREMENT_GAP_MS = 3000;
 
-export default function TapTempo({
-  options,
-  onApply,
-  onActiveChange,
-  disabled = false,
-}) {
+export default function TapTempo({ options, onApply, disabled = false }) {
   const lastTapRef = useRef(null);
   const intervalsRef = useRef([]);
   const [bpm, setBpm] = useState(null);
   const [pressed, setPressed] = useState(false);
-  const [hasTap, setHasTap] = useState(false);
 
   function reset() {
     lastTapRef.current = null;
     intervalsRef.current = [];
     setBpm(null);
-    setHasTap(false);
-    onActiveChange?.(false);
   }
 
   function tap() {
     const now = performance.now();
     const previous = lastTapRef.current;
     lastTapRef.current = now;
-    setHasTap(true);
-    onActiveChange?.(true);
     if (previous == null || now - previous > NEW_MEASUREMENT_GAP_MS) {
       intervalsRef.current = [];
       setBpm(null);
@@ -52,83 +39,51 @@ export default function TapTempo({
   }
 
   return (
-    <Group
-      className="tap-tempo-controls"
-      gap={4}
-      wrap="nowrap"
-      align="flex-end"
-    >
-      <ActionIcon
-        className="tap-tempo-action"
-        size={36}
-        variant={pressed ? "filled" : "light"}
-        color="violet"
+    <Group className="tap-tempo-controls" gap="xs" wrap="nowrap">
+      <button
+        type="button"
+        className={`tap-tempo-button ${pressed ? "is-pressed" : ""}`}
         disabled={disabled}
         aria-label="Tap tempo"
-        title="Tap tempo"
         onPointerDown={(event) => {
-          setPressed(true);
           event.currentTarget.setPointerCapture?.(event.pointerId);
+          setPressed(true);
           tap();
         }}
         onPointerUp={() => setPressed(false)}
         onPointerCancel={() => setPressed(false)}
         onPointerLeave={() => setPressed(false)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            setPressed(true);
-            tap();
-          }
-        }}
-        onKeyUp={() => setPressed(false)}
       >
-        <IconHandFinger size={19} stroke={1.8} aria-hidden="true" />
+        <IconHandFinger size={20} />
+        <span>Tap</span>
+      </button>
+      <ActionIcon
+        size={36}
+        variant="subtle"
+        aria-label="Reset tap tempo"
+        title="Reset tap tempo"
+        disabled={disabled || bpm == null}
+        onClick={reset}
+      >
+        <IconRotate size={18} />
       </ActionIcon>
-      <Text
-        size="sm"
-        fw={700}
-        ta="center"
-        c={bpm == null ? "dimmed" : undefined}
-        className="tap-tempo-value"
-        aria-live="polite"
+      <ActionIcon
+        size={36}
+        variant="light"
+        color="blue"
+        aria-label="Save tapped BPM"
+        title="Save tapped BPM"
+        disabled={disabled || bpm == null}
+        onClick={() => {
+          const selected = closestBpmOption(bpm, options);
+          if (selected != null) onApply(selected);
+        }}
       >
-        {bpm == null ? "--" : bpm.toFixed(1)}
+        <IconDeviceFloppy size={18} />
+      </ActionIcon>
+      <Text fw={700} aria-live="polite" className="tap-tempo-value">
+        {bpm == null ? "--" : `${bpm.toFixed(1)} BPM`}
       </Text>
-      {hasTap && (
-        <>
-          <ActionIcon
-            className="tap-tempo-action"
-            size={36}
-            variant="subtle"
-            color="gray"
-            disabled={disabled}
-            onClick={reset}
-            aria-label="Reset tap tempo"
-            title="Reset tap tempo"
-          >
-            <IconRotate size={18} stroke={1.8} aria-hidden="true" />
-          </ActionIcon>
-          <ActionIcon
-            className="tap-tempo-action"
-            size={36}
-            variant="light"
-            color="blue"
-            disabled={disabled || bpm == null}
-            onClick={() => {
-              const selected = closestBpmOption(bpm, options);
-              if (selected != null) {
-                onApply(selected);
-                reset();
-              }
-            }}
-            aria-label="Apply tapped BPM"
-            title="Apply tapped BPM"
-          >
-            <IconArrowRight size={19} stroke={1.8} aria-hidden="true" />
-          </ActionIcon>
-        </>
-      )}
     </Group>
   );
 }

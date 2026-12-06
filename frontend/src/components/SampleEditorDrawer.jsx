@@ -1,4 +1,5 @@
 import {
+  Accordion,
   ActionIcon,
   Alert,
   Box,
@@ -6,6 +7,7 @@ import {
   Drawer,
   Group,
   Modal,
+  Paper,
   Select,
   Stack,
   Text,
@@ -14,15 +16,16 @@ import {
   Title,
 } from "@mantine/core";
 import {
-  IconArrowBadgeLeft,
-  IconCopy,
-  IconMusicQuestion,
-  IconPencil,
-  IconRefresh,
-  IconTrash,
   IconCheck,
+  IconCopy,
+  IconEdit,
+  IconMusicQuestion,
+  IconRefresh,
+  IconRotate,
+  IconTrash,
+  IconX,
 } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SamplePreviewEditor from "./SamplePreviewEditor";
 import SongPicker from "./SongPicker";
 import TagWall from "./TagWall";
@@ -35,24 +38,66 @@ const TIME_SIGNATURE_OPTIONS = [
   "3/4",
   "6/8",
   "2/4",
-  {
-    value: "unknown",
-    label: "??",
-  },
+  { value: "unknown", label: "??" },
 ];
-const SAMPLE_BPM_OPTIONS = [
+const BPM_VALUES = [
   60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
-].map((value) => ({ value: String(value), label: String(value) }));
+];
 
-export function SampleReviewAction({
-  sample,
-  saving,
-  onUpdate,
-  onReview,
-}) {
-  if (isSampleReviewed(sample)) return null;
+function displayTitle(sample) {
+  return sample?.title?.trim() || sample?.filename || "";
+}
 
-  const displayTitle = sample.title?.trim() || sample.filename;
+function canonicalTimeSignature(value) {
+  return value?.trim().toLocaleLowerCase() === "unknown" || !value
+    ? "unknown"
+    : value;
+}
+
+function draftFromSample(sample) {
+  return {
+    title: displayTitle(sample),
+    bpm: sample?.bpm ?? null,
+    time_signature: canonicalTimeSignature(sample?.time_signature),
+    notes: sample?.notes ?? "",
+  };
+}
+
+function draftPayload(sample, draft) {
+  const payload = {};
+  const nextTitle = draft.title.trim() || null;
+  const nextNotes = draft.notes.trim() || null;
+
+  if (draft.title.trim() !== displayTitle(sample)) payload.title = nextTitle;
+  if (draft.bpm !== sample.bpm) payload.bpm = draft.bpm;
+  if (draft.time_signature !== canonicalTimeSignature(sample.time_signature)) {
+    payload.time_signature = draft.time_signature;
+  }
+  if (nextNotes !== (sample.notes ?? null)) payload.notes = nextNotes;
+  return payload;
+}
+
+export function sampleBpmOptions(currentBpm, songBpm) {
+  const values = [...BPM_VALUES];
+  if (currentBpm != null && !values.includes(currentBpm)) {
+    values.unshift(currentBpm);
+  }
+  return [
+    { value: "none", label: "--" },
+    ...values.map((value) => ({
+      value: String(value),
+      label: value === songBpm ? `${value} ★` : String(value),
+    })),
+  ];
+}
+
+function resetTitle(filename) {
+  const name = filename?.split("/").pop() ?? "";
+  return name.replace(/\.[^.]+$/, "") || name;
+}
+
+export function SampleReviewAction({ sample, saving, onUpdate, onReview }) {
+  if (isSampleReviewed(sample) || !onReview) return null;
 
   async function review() {
     if (sample.bpm != null) {
@@ -66,67 +111,282 @@ export function SampleReviewAction({
   return (
     <ActionIcon
       variant="subtle"
-      aria-label={`Mark ${displayTitle} as reviewed`}
+      aria-label={`Mark ${displayTitle(sample)} as reviewed`}
       title="Accept BPM and mark as reviewed"
       disabled={saving}
       onClick={review}
     >
-      <IconMusicQuestion
-        size={20}
-        stroke={1.8}
-        aria-hidden="true"
-      />
+      <IconMusicQuestion size={20} stroke={1.8} aria-hidden="true" />
     </ActionIcon>
   );
 }
 
-export function SampleEditorActions({
+export function SampleInformation({
+  sample,
+  saving,
+  onUpdate,
+  onEditStateChange,
+  onDiscardRequest,
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(() => draftFromSample(sample));
+  const [saveError, setSaveError] = useState(null);
+  const payload = useMemo(() => draftPayload(sample, draft), [draft, sample]);
+  const dirty = Object.keys(payload).length > 0;
+  const songBpm = sample.song?.bpm;
+  const bpmOptions = useMemo(
+    () => sampleBpmOptions(sample.bpm, songBpm),
+    [sample.bpm, songBpm],
+  );
+
+  useEffect(() => {
+    setEditing(false);
+    setDraft(draftFromSample(sample));
+    setSaveError(null);
+  }, [sample.id]);
+
+  useEffect(() => {
+    onEditStateChange?.({
+      dirty,
+      editing,
+      setResetTitle(nextTitle) {
+        setDraft((current) => ({ ...current, title: nextTitle }));
+      },
+    });
+  }, [dirty, editing, onEditStateChange]);
+
+  function enterEditMode() {
+    setDraft(draftFromSample(sample));
+    setSaveError(null);
+    setEditing(true);
+  }
+
+  function requestCancel() {
+    if (dirty) {
+      onDiscardRequest?.(() => {
+        setDraft(draftFromSample(sample));
+        setSaveError(null);
+        setEditing(false);
+      });
+      return;
+    }
+    setEditing(false);
+  }
+
+  async function save() {
+    if (!dirty) {
+      setEditing(false);
+      return;
+    }
+    setSaveError(null);
+    try {
+      await onUpdate(sample.id, payload);
+      setEditing(false);
+    } catch (error) {
+      setSaveError(error.message);
+    }
+  }
+
+  return (
+    <Paper component="section" withBorder p="md" className="sample-information">
+      <Stack gap="sm">
+        {!editing ? (
+          <>
+            <Group justify="space-between" align="flex-start" wrap="nowrap">
+              <Title order={2} size="h4" style={{ minWidth: 0 }}>
+                {displayTitle(sample)}
+              </Title>
+              <ActionIcon
+                variant="subtle"
+                aria-label="Edit sample information"
+                title="Edit sample information"
+                onClick={enterEditMode}
+              >
+                <IconEdit size={18} aria-hidden="true" />
+              </ActionIcon>
+            </Group>
+            <div className="sample-information-view">
+              <Text
+                fw={650}
+                style={{
+                  color: beatConfidenceColor(sample.beat_confidence)
+                    ? `var(--mantine-color-${beatConfidenceColor(sample.beat_confidence).replace(".", "-")})`
+                    : undefined,
+                }}
+              >
+                {sample.bpm != null ? `${sample.bpm} BPM` : "-- BPM"}
+              </Text>
+              <Text fw={650}>
+                {sample.time_signature ?? "??"}
+              </Text>
+              {sample.notes?.trim() && (
+                <Text size="sm" className="sample-information-notes">
+                  {sample.notes}
+                </Text>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <Group align="flex-end" wrap="nowrap">
+              <TextInput
+                label="Title"
+                value={draft.title}
+                autoFocus
+                disabled={saving}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setDraft((current) => ({
+                    ...current,
+                    title: value,
+                  }));
+                }}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <ActionIcon
+                size="lg"
+                variant="light"
+                color="green"
+                aria-label="Save sample information"
+                title="Save"
+                loading={saving}
+                onClick={save}
+              >
+                <IconCheck size={20} aria-hidden="true" />
+              </ActionIcon>
+              <ActionIcon
+                size="lg"
+                variant="subtle"
+                aria-label="Cancel sample information editing"
+                title="Cancel"
+                disabled={saving}
+                onClick={requestCancel}
+              >
+                <IconX size={20} aria-hidden="true" />
+              </ActionIcon>
+            </Group>
+
+            <div className="sample-information-edit-fields">
+              <Select
+                label="BPM"
+                data={bpmOptions}
+                value={draft.bpm == null ? "none" : String(draft.bpm)}
+                onChange={(value) =>
+                  setDraft((current) => ({
+                    ...current,
+                    bpm: value === "none" || value == null
+                      ? null
+                      : Number(value),
+                  }))
+                }
+                allowDeselect={false}
+                disabled={saving}
+              />
+              <Select
+                label="Time"
+                data={TIME_SIGNATURE_OPTIONS}
+                value={draft.time_signature}
+                onChange={(value) =>
+                  setDraft((current) => ({
+                    ...current,
+                    time_signature: value ?? "unknown",
+                  }))
+                }
+                allowDeselect={false}
+                disabled={saving}
+              />
+              <Textarea
+                label="Notes"
+                placeholder="Enter sample notes here...."
+                value={draft.notes}
+                disabled={saving}
+                minRows={2}
+                rows={4}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setDraft((current) => ({
+                    ...current,
+                    notes: value,
+                  }));
+                }}
+              />
+            </div>
+
+            <TapTempo
+              key={sample.id}
+              options={BPM_VALUES.map((value) => ({ value: String(value) }))}
+              disabled={saving}
+              onApply={(value) =>
+                setDraft((current) => ({ ...current, bpm: value }))
+              }
+            />
+            {saveError && (
+              <Text size="sm" c="red" role="alert">
+                {saveError}
+              </Text>
+            )}
+          </>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+export function AdvancedSampleActions({
   sample,
   saving,
   reanalysing,
   onDuplicate,
   onReanalyse,
   onDelete,
+  onResetName,
 }) {
   return (
-    <Group
-      grow
-      p="sm"
-      style={{
-        flexShrink: 0,
-        borderTop: "1px solid var(--mantine-color-gray-4)",
-        background: "var(--mantine-color-body)",
-      }}
-    >
-      <Button
-        color="green"
-        variant="light"
-        leftSection={<IconCopy size={18} />}
-        disabled={saving}
-        onClick={() => onDuplicate(sample)}
-      >
-        Duplicate sample
-      </Button>
-      <Button
-        color="blue"
-        variant="light"
-        leftSection={<IconRefresh size={18} />}
-        disabled={saving || reanalysing}
-        loading={reanalysing}
-        onClick={onReanalyse}
-      >
-        Re-analyse
-      </Button>
-      <Button
-        color="red"
-        variant="light"
-        leftSection={<IconTrash size={18} />}
-        disabled={saving}
-        onClick={onDelete}
-      >
-        Delete sample
-      </Button>
-    </Group>
+    <Accordion className="sample-advanced">
+      <Accordion.Item value="advanced">
+        <Accordion.Control>Advanced</Accordion.Control>
+        <Accordion.Panel>
+          <Box className="sample-advanced-grid">
+            <Button
+              color="red"
+              variant="light"
+              leftSection={<IconTrash size={18} />}
+              disabled={saving}
+              onClick={onDelete}
+            >
+              Delete
+            </Button>
+            <Button
+              color="green"
+              variant="light"
+              leftSection={<IconCopy size={18} />}
+              disabled={saving}
+              onClick={() => onDuplicate(sample)}
+            >
+              Duplicate
+            </Button>
+            <Button
+              color="blue"
+              variant="light"
+              leftSection={<IconRefresh size={18} />}
+              disabled={saving || reanalysing}
+              loading={reanalysing}
+              onClick={onReanalyse}
+            >
+              Re-analyse
+            </Button>
+            <Button
+              variant="light"
+              leftSection={<IconRotate size={18} />}
+              disabled={saving}
+              onClick={onResetName}
+            >
+              Reset name
+            </Button>
+          </Box>
+        </Accordion.Panel>
+      </Accordion.Item>
+    </Accordion>
   );
 }
 
@@ -138,305 +398,205 @@ export default function SampleEditorDrawer({
   songs,
   onClose,
   onUpdate,
-  onInheritSongMetadata,
   onTagsChange,
   onAssignSong,
   onRemoveSong,
   onCreateSong,
+  onLeaveUnassigned,
+  onReturnToInbox,
   onReview,
-  onConfirmBpm,
   onReanalyse,
   onDuplicate,
   onDelete,
-  onPreviewPlaybackStart,
   stopPreviewPlaybackToken = 0,
 }) {
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
+  const [resetNameConfirmationOpen, setResetNameConfirmationOpen] = useState(false);
   const [reanalyseConfirmationOpen, setReanalyseConfirmationOpen] = useState(false);
+  const [unsavedConfirmationOpen, setUnsavedConfirmationOpen] = useState(false);
+  const [pendingDiscard, setPendingDiscard] = useState(null);
   const [reanalysing, setReanalysing] = useState(false);
   const [reanalysisResult, setReanalysisResult] = useState(null);
-  const [tapTempoActive, setTapTempoActive] = useState(false);
+  const [editState, setEditState] = useState({ dirty: false, editing: false });
 
   useEffect(() => {
-    setEditingTitle(false);
-    setTitle(sample?.title?.trim() || sample?.filename || "");
-    setNotes(sample?.notes ?? "");
-    setReanalysisResult(null);
+    setDeleteConfirmationOpen(false);
+    setResetNameConfirmationOpen(false);
     setReanalyseConfirmationOpen(false);
-    setTapTempoActive(false);
-  }, [sample]);
+    setUnsavedConfirmationOpen(false);
+    setPendingDiscard(null);
+    setReanalysisResult(null);
+    setEditState({ dirty: false, editing: false });
+  }, [sample?.id]);
 
   if (!sample) return null;
 
-  const displayTitle = sample.title?.trim() || sample.filename;
-
-  async function saveTitle() {
-    const trimmed = title.trim();
-    const nextTitle = trimmed && trimmed !== sample.filename ? trimmed : null;
-    if (nextTitle !== (sample.title ?? null)) {
-      try {
-        await onUpdate(sample.id, { title: nextTitle });
-      } catch {
-        setTitle(displayTitle);
-      }
+  function requestDiscard(action) {
+    if (!editState.dirty) {
+      action();
+      return;
     }
-    setEditingTitle(false);
+    setPendingDiscard(() => action);
+    setUnsavedConfirmationOpen(true);
   }
 
-  async function saveNotes() {
-    const nextNotes = notes.trim() || null;
+  function closeDrawer() {
+    requestDiscard(onClose);
+  }
 
-    if (nextNotes !== (sample.notes ?? null)) {
-      try {
-        await onUpdate(sample.id, { notes: nextNotes });
-      } catch {
-        setNotes(sample.notes ?? "");
+  async function resetName() {
+    const nextTitle = resetTitle(sample.filename);
+    try {
+      if (editState.editing) {
+        editState.setResetTitle?.(nextTitle);
+      } else {
+        await onUpdate(sample.id, { title: nextTitle });
       }
+      setResetNameConfirmationOpen(false);
+    } catch (error) {
+      setReanalysisResult({ analysis_error: error.message });
     }
   }
 
   return (
     <Drawer
       opened={opened}
-      onClose={onClose}
+      onClose={closeDrawer}
       position="bottom"
       size="85dvh"
       radius="xl"
       withCloseButton
       closeButtonProps={{ "aria-label": "Close sample editor", title: "Close" }}
       styles={{
-        content: { borderRadius: 0, overflow: "hidden", height: "85vh" },
+        content: { overflow: "hidden", height: "85vh" },
         body: { height: "calc(85vh - 60px)", padding: 0, overflow: "hidden" },
       }}
-      title={
-        <Group gap="md" wrap="nowrap" style={{ width: "100%", minWidth: 0 }}>
-          <Box style={{ flex: 1, minWidth: 0 }}>
-            {editingTitle ? (
-              <TextInput
-                aria-label="Sample title"
-                value={title}
-                autoFocus
-                disabled={saving}
-                onChange={(event) => setTitle(event.target.value)}
-                onBlur={saveTitle}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.currentTarget.blur();
-                  if (event.key === "Escape") {
-                    setTitle(displayTitle);
-                    setEditingTitle(false);
-                  }
-                }}
-              />
-            ) : (
-              <Group gap="xs" wrap="nowrap">
-                <Title order={2} size="h4" truncate="end">{displayTitle}</Title>
-                <SampleReviewAction
-                  sample={sample}
-                  saving={saving}
-                  onUpdate={onUpdate}
-                  onReview={onReview}
-                />
-                <ActionIcon
-                  variant="subtle"
-                  aria-label="Edit sample title"
-                  title="Edit sample title"
-                  onClick={() => setEditingTitle(true)}
-                >
-                  <IconPencil size={18} />
-                </ActionIcon>
-              </Group>
-            )}
-          </Box>
-          <Text
-            size="xs"
-            c="dimmed"
-            truncate="end"
-            title={sample.filename}
-            style={{ maxWidth: "40%", whiteSpace: "nowrap" }}
-          >
-            {sample.filename}
-          </Text>
-        </Group>
-      }
+      title={displayTitle(sample)}
     >
       <Stack gap={0} style={{ height: "100%" }}>
-        <Box
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: "auto",
-            padding: "var(--mantine-spacing-sm)",
-          }}
-        >
-          <Stack gap="sm">
-            <SamplePreviewEditor
-              key={sample.id}
+        <Box className="sample-editor-scroll">
+          <Stack gap="md">
+            <SampleInformation
               sample={sample}
               saving={saving}
               onUpdate={onUpdate}
-              onPlaybackStart={onPreviewPlaybackStart}
-              stopPlaybackToken={stopPreviewPlaybackToken}
+              onEditStateChange={setEditState}
+              onDiscardRequest={requestDiscard}
             />
 
-            <Box className={`sample-controls-grid ${tapTempoActive ? "tap-tempo-active" : ""}`}>
-              <Box className="sample-controls-tap">
-                <TapTempo
-                  key={sample.id}
-                  options={SAMPLE_BPM_OPTIONS}
-                  disabled={saving}
-                  onApply={(value) =>
-                    onUpdate(sample.id, { bpm: value })
-                  }
-                  onActiveChange={setTapTempoActive}
-                />
-              </Box>
-                <Group
-                  className="sample-controls-bpm"
-                  gap={4}
-                  wrap="nowrap"
-                  align="flex-end"
-                >
-                  <Select
-                    className="sample-bpm-select"
-                    style={{ flex: 1, minWidth: 0 }}
-                    styles={{
-                      input: {
-                        color: beatConfidenceColor(sample.beat_confidence)
-                          ? `var(--mantine-color-${beatConfidenceColor(sample.beat_confidence).replace(".", "-")})`
-                          : undefined,
-                      },
-                    }}
-                    label="BPM"
-                    placeholder="No BPM"
-                    data={SAMPLE_BPM_OPTIONS}
-                    value={sample.bpm != null ? String(Math.round(sample.bpm / 10) * 10) : null}
-                    disabled={saving}
-                    clearable
-                    onChange={(value) => onUpdate(sample.id, { bpm: value ? Number(value) : null })}
-                  />
-                  {sample.song?.bpm != null && sample.bpm !== sample.song.bpm && (
-                    <ActionIcon
-                      type="button"
-                      size={36}
-                      variant="light"
-                      disabled={saving}
-                      onClick={() => onInheritSongMetadata(
-                        sample.id,
-                        { bpm: true, timeSignature: false },
-                      )}
-                      aria-label={`Use song BPM ${Math.round(sample.song.bpm)} BPM`}
-                      title={`Use song BPM (${Math.round(sample.song.bpm)} BPM)`}
-                    >
-                      <IconArrowBadgeLeft size={20} stroke={1.8} aria-hidden="true" />
-                    </ActionIcon>
-                  )}
-                  {sample.bpm != null &&
-                  sample.beat_confidence != null && (
-                    <ActionIcon
-                      type="button"
-                      size={36}
-                      variant="subtle"
-                      color="green"
-                      disabled={saving}
-                      onClick={() => onConfirmBpm(sample.id)}
-                      aria-label={`Confirm BPM ${sample.bpm} BPM`}
-                      title={`Confirm ${sample.bpm} BPM`}
-                    >
-                      <IconCheck
-                        size={20}
-                        stroke={1.8}
-                        aria-hidden="true"
-                      />
-                    </ActionIcon>
-                  )}
-                </Group>
-
-                {!tapTempoActive && (
-                <Group
-                  className="sample-controls-time-signature"
-                  gap={4}
-                  wrap="nowrap"
-                  align="flex-end"
-                >
-                  <Select
-                    className="sample-time-signature-select"
-                    style={{ flex: 1, minWidth: 0 }}
-                    label="Time"
-                    data={TIME_SIGNATURE_OPTIONS}
-                    value={
-                      sample.time_signature &&
-                      sample.time_signature.trim() !== ""
-                        ? sample.time_signature
-                        : "Unknown"
-                    }
-                    disabled={saving}
-                    allowDeselect={false}
-                    onChange={(value) => onUpdate(sample.id, { time_signature: value ?? "unknown" })}
-                  />
-                  {sample.song?.time_signature &&
-                    sample.song.time_signature !== "unknown" &&
-                    sample.time_signature !== sample.song.time_signature && (
-                      <ActionIcon
-                        type="button"
-                        size={36}
-                        variant="light"
-                        disabled={saving}
-                        onClick={() => onInheritSongMetadata(
-                          sample.id,
-                          { bpm: false, timeSignature: true },
-                        )}
-                        aria-label={`Use song time signature ${sample.song.time_signature}`}
-                        title={`Use song time signature (${sample.song.time_signature})`}
-                      >
-                        <IconArrowBadgeLeft size={20} stroke={1.8} aria-hidden="true" />
-                      </ActionIcon>
-                    )}
-                </Group>
-                )}
-              <Textarea
-                className="sample-controls-notes"
-                label="Notes"
-                placeholder="Add notes about this sample"
-                value={notes}
-                disabled={saving}
-                autosize
-                minRows={1}
-                maxRows={3}
-                onChange={(event) => setNotes(event.target.value)}
-                onBlur={saveNotes}
+            <Paper component="section" withBorder p="md">
+              <SamplePreviewEditor
+                key={sample.id}
+                sample={sample}
+                saving={saving}
+                onUpdate={onUpdate}
+                stopPlaybackToken={stopPreviewPlaybackToken}
               />
-            </Box>
+            </Paper>
 
-            <SongPicker
+            <Paper component="section" withBorder p="md">
+              <TagWall
+                item={sample}
+                categories={categories}
+                saving={saving}
+                onTagsChange={onTagsChange}
+              />
+            </Paper>
+
+            <Paper component="section" withBorder p="md">
+              <SongPicker
+                sample={sample}
+                songs={songs}
+                busy={saving}
+                onAssign={onAssignSong}
+                onRemove={onRemoveSong}
+                onCreate={onCreateSong}
+                onLeaveUnassigned={onLeaveUnassigned}
+                onReturnToInbox={onReturnToInbox}
+              />
+            </Paper>
+
+            <Group gap="xs" justify="flex-end">
+              <SampleReviewAction
+                sample={sample}
+                saving={saving}
+                onUpdate={onUpdate}
+                onReview={onReview}
+              />
+            </Group>
+
+            <AdvancedSampleActions
               sample={sample}
-              songs={songs}
-              busy={saving}
-              onAssign={onAssignSong}
-              onRemove={onRemoveSong}
-              onCreate={onCreateSong}
-            />
-
-            <TagWall
-              item={sample}
-              categories={categories}
               saving={saving}
-              onTagsChange={onTagsChange}
+              reanalysing={reanalysing}
+              onDuplicate={() =>
+                requestDiscard(() => onDuplicate(sample))
+              }
+              onReanalyse={() => setReanalyseConfirmationOpen(true)}
+              onDelete={() => requestDiscard(
+                () => setDeleteConfirmationOpen(true)
+              )}
+              onResetName={() => setResetNameConfirmationOpen(true)}
             />
           </Stack>
         </Box>
-
-        <SampleEditorActions
-          sample={sample}
-          saving={saving}
-          reanalysing={reanalysing}
-          onDuplicate={onDuplicate}
-          onReanalyse={() => setReanalyseConfirmationOpen(true)}
-          onDelete={() => setDeleteConfirmationOpen(true)}
-        />
       </Stack>
+
+      <Modal
+        opened={unsavedConfirmationOpen}
+        onClose={() => setUnsavedConfirmationOpen(false)}
+        title="Unsaved changes"
+        centered
+      >
+        <Stack>
+          <Text>Discard your changes?</Text>
+          <Group justify="flex-end">
+            <Button
+              color="red"
+              variant="light"
+              onClick={() => {
+                const action = pendingDiscard;
+                setUnsavedConfirmationOpen(false);
+                setPendingDiscard(null);
+                action?.();
+              }}
+            >
+              Discard
+            </Button>
+            <Button onClick={() => setUnsavedConfirmationOpen(false)}>
+              Continue editing
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={resetNameConfirmationOpen}
+        onClose={() => setResetNameConfirmationOpen(false)}
+        title="Reset sample name?"
+        centered
+      >
+        <Stack>
+          <Text>
+            Set the title to “{resetTitle(sample.filename)}”?
+          </Text>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => setResetNameConfirmationOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              leftSection={<IconRotate size={18} />}
+              loading={saving}
+              onClick={resetName}
+            >
+              Reset name
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       <Modal
         opened={reanalyseConfirmationOpen}
@@ -485,29 +645,16 @@ export default function SampleEditorDrawer({
 
       {reanalysisResult && (
         <Alert
-          color={
-            reanalysisResult.analysis_error
-              ? "red"
-              : reanalysisResult.bpm_preserved_because
-                ? "blue"
-                : "green"
-          }
-          title="Re-analysis complete"
+          color={reanalysisResult.analysis_error ? "red" : "green"}
+          title={reanalysisResult.analysis_error
+            ? "Re-analysis failed"
+            : "Re-analysis complete"}
           withCloseButton
           onClose={() => setReanalysisResult(null)}
-          style={{
-            position: "absolute",
-            bottom: 72,
-            left: "var(--mantine-spacing-sm)",
-            right: "var(--mantine-spacing-sm)",
-            zIndex: 1,
-          }}
+          className="sample-reanalysis-result"
         >
           {reanalysisResult.analysis_error
-            ? reanalysisResult.analysis_error
-            : reanalysisResult.bpm_preserved_because
-              ? `Measured: ${reanalysisResult.bpm_detected?.toFixed(1)} BPM. Stored BPM preserved (${reanalysisResult.bpm_preserved_because}).`
-              : `BPM updated: ${reanalysisResult.bpm_detected?.toFixed(1)}`}
+            ?? `BPM: ${reanalysisResult.bpm_detected ?? "unchanged"}; loudness updated: ${reanalysisResult.loudness_updated ? "yes" : "no"}.`}
         </Alert>
       )}
 
@@ -519,11 +666,14 @@ export default function SampleEditorDrawer({
       >
         <Stack>
           <Text>
-            Delete “{displayTitle}”? The audio file will only be removed if no
-            other sample references it. Its processed hash will be retained.
+            Delete “{displayTitle(sample)}”? The audio file will only be removed
+            if no other sample references it. Its processed hash will be retained.
           </Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDeleteConfirmationOpen(false)}>
+            <Button
+              variant="default"
+              onClick={() => setDeleteConfirmationOpen(false)}
+            >
               Cancel
             </Button>
             <Button
