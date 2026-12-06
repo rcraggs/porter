@@ -12,7 +12,14 @@ import {
 import {
   filterSamplesBySongTitle,
   filterSamplesByReview,
+  DEFAULT_VISIBILITY,
+  allSamplesVisible,
+  noSamplesVisible,
+  filterVisibleSampleGroups,
+  groupSamples,
+  readSamplesVisibility,
   replaceSampleCategoryTags,
+  SampleVisibilityPopover,
   BulkReanalysisActions,
   SongTitleSearch,
 } from "./SamplesPage";
@@ -40,6 +47,112 @@ const samples = [
     triaged_at: "2026-12-04T12:00:00+00:00",
   },
 ];
+
+const visibilityGroups = groupSamples([
+  { id: 1, song: { id: 1, status: "Current", title: "Current" } },
+  { id: 2, song: { id: 2, status: "Finished", title: "Finished" } },
+  { id: 3, song: { id: 3, status: null, title: "No status" } },
+  { id: 4, song: null, allocation_status: null },
+  { id: 5, song: null, allocation_status: "unallocated" },
+]);
+
+describe("Samples visibility", () => {
+  it("uses the required defaults when no preference is saved", () => {
+    localStorage.clear();
+    expect(readSamplesVisibility()).toEqual(DEFAULT_VISIBILITY);
+  });
+
+  it("merges persisted values and ignores invalid JSON", () => {
+    localStorage.setItem(
+      "porter.samples.visibility.v1",
+      JSON.stringify({ finished: true }),
+    );
+    expect(readSamplesVisibility()).toEqual({
+      ...DEFAULT_VISIBILITY,
+      finished: true,
+    });
+    localStorage.setItem("porter.samples.visibility.v1", "{bad");
+    expect(readSamplesVisibility()).toEqual(DEFAULT_VISIBILITY);
+  });
+
+  it("filters each song status and the two non-song sections", () => {
+    expect(
+      filterVisibleSampleGroups(
+        visibilityGroups,
+        { ...DEFAULT_VISIBILITY },
+        (items) => items,
+      ).map((group) => group.key),
+    ).toEqual(["song:1", "song:3", "inbox", "unassigned"]);
+
+    expect(
+      filterVisibleSampleGroups(
+        visibilityGroups,
+        {
+          ...Object.fromEntries(
+            Object.keys(DEFAULT_VISIBILITY).map((key) => [key, false]),
+          ),
+          finished: true,
+          inbox: true,
+        },
+        (items) => items,
+      ).map((group) => group.key),
+    ).toEqual(["inbox", "song:2"]);
+  });
+
+  it("returns no groups when all sections are disabled and filters within visible groups", () => {
+    const hiddenAll = Object.fromEntries(
+      Object.keys(DEFAULT_VISIBILITY).map((key) => [key, false]),
+    );
+    expect(
+      filterVisibleSampleGroups(visibilityGroups, hiddenAll, (items) => items),
+    ).toEqual([]);
+
+    expect(
+      filterVisibleSampleGroups(
+        visibilityGroups,
+        DEFAULT_VISIBILITY,
+        (items) => items.filter((sample) => sample.id === 4),
+      ).map((group) => group.key),
+    ).toEqual(["inbox"]);
+  });
+
+  it("persists checkbox changes and defines Show all", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      createElement(
+        MantineProvider,
+        null,
+        createElement(SampleVisibilityPopover, {
+          visibility: DEFAULT_VISIBILITY,
+          onChange,
+        }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Show sections" }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Finished" }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_VISIBILITY,
+      finished: true,
+    });
+    expect(JSON.parse(
+      localStorage.getItem("porter.samples.visibility.v1"),
+    ).finished).toBe(true);
+
+    expect(allSamplesVisible()).toEqual(
+      Object.fromEntries(
+        Object.keys(DEFAULT_VISIBILITY).map((key) => [key, true]),
+      ),
+    );
+    expect(noSamplesVisible()).toEqual(
+      Object.fromEntries(
+        Object.keys(DEFAULT_VISIBILITY).map((key) => [key, false]),
+      ),
+    );
+  });
+});
 
 describe("filterSamplesBySongTitle", () => {
   it("returns all samples for an empty or whitespace-only search", () => {

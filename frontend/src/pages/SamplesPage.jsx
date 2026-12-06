@@ -13,6 +13,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   Center,
   Container,
   Drawer,
@@ -20,6 +21,7 @@ import {
   Loader,
   Modal,
   Paper,
+  Popover,
   SegmentedControl,
   Stack,
   Switch,
@@ -29,6 +31,7 @@ import {
   ScrollArea,
 } from "@mantine/core";
 import {
+  IconEye,
   IconMusic,
   IconMusicCheck,
   IconMusicQuestion,
@@ -74,8 +77,60 @@ export const STATUS_ORDER = {
 const NO_STATUS_ORDER = 1;
 const INBOX_ORDER = 2;
 const UNASSIGNED_ORDER = 3;
+const VISIBILITY_STORAGE_KEY = "porter.samples.visibility.v1";
+export const DEFAULT_VISIBILITY = {
+  current: true,
+  finished: false,
+  recorded: false,
+  abandoned: false,
+  noStatus: true,
+  inbox: true,
+  unallocated: true,
+};
+export function allSamplesVisible() {
+  return Object.fromEntries(
+    Object.keys(DEFAULT_VISIBILITY).map((key) => [key, true]),
+  );
+}
+
+export function noSamplesVisible() {
+  return Object.fromEntries(
+    Object.keys(DEFAULT_VISIBILITY).map((key) => [key, false]),
+  );
+}
+
 export function songStatus(song) {
   return song?.status ?? null;
+}
+
+export function readSamplesVisibility() {
+  if (typeof localStorage === "undefined") return DEFAULT_VISIBILITY;
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(VISIBILITY_STORAGE_KEY) ?? "{}",
+    );
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+      return DEFAULT_VISIBILITY;
+    }
+    return Object.fromEntries(
+      Object.entries(DEFAULT_VISIBILITY).map(([key, fallback]) => [
+        key,
+        typeof saved[key] === "boolean" ? saved[key] : fallback,
+      ]),
+    );
+  } catch (error) {
+    console.error("Unable to read Samples visibility preferences", error);
+    return DEFAULT_VISIBILITY;
+  }
+}
+
+function saveSamplesVisibility(visibility) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(VISIBILITY_STORAGE_KEY, JSON.stringify(visibility));
+  } catch (error) {
+    console.error("Unable to save Samples visibility preferences", error);
+  }
 }
 
 export function filterSamplesBySongTitle(samples, search) {
@@ -122,6 +177,149 @@ export function replaceSampleCategoryTags(sample, category, tagIds) {
       color: category.color ?? "gray",
     }));
   return { ...sample, tags: [...existing, ...selected] };
+}
+
+export function groupSamples(samples) {
+  const grouped = new Map();
+  for (const sample of samples) {
+    const key = sample.song
+      ? `song:${sample.song.id}`
+      : sample.allocation_status === "unallocated"
+        ? "unassigned"
+        : "inbox";
+    if (!grouped.has(key)) {
+      grouped.set(key, { key, song: sample.song, samples: [] });
+    }
+    grouped.get(key).samples.push(sample);
+  }
+  return Array.from(grouped.values()).sort(compareSampleGroups);
+}
+
+function compareSampleGroups(first, second) {
+  const groupOrder = (group) => {
+    if (group.key === "inbox") return INBOX_ORDER;
+    if (group.key === "unassigned") return UNASSIGNED_ORDER;
+    return STATUS_ORDER[songStatus(group.song)] ?? NO_STATUS_ORDER;
+  };
+  const orderDifference = groupOrder(first) - groupOrder(second);
+  if (orderDifference !== 0) return orderDifference;
+  if (
+    ["inbox", "unassigned"].includes(first.key)
+    || ["inbox", "unassigned"].includes(second.key)
+  ) {
+    return 0;
+  }
+  return first.song.title.localeCompare(second.song.title);
+}
+
+export function sectionVisibilityKey(group) {
+  if (group.key === "inbox") return "inbox";
+  if (group.key === "unassigned") return "unallocated";
+  const status = songStatus(group.song);
+  return status == null || !["Current", "Finished", "Recorded", "Abandoned"].includes(status)
+    ? "noStatus"
+    : status.toLocaleLowerCase();
+}
+
+export function filterVisibleSampleGroups(groups, visibility, filterSampleList) {
+  return groups
+    .filter((group) => visibility[sectionVisibilityKey(group)] !== false)
+    .map((group) => ({
+      ...group,
+      samples: filterSampleList(group.samples),
+    }))
+    .filter((group) => group.samples.length > 0);
+}
+
+const VISIBILITY_OPTIONS = [
+  {
+    title: "Songs",
+    options: [
+      ["current", "Current"],
+      ["finished", "Finished"],
+      ["recorded", "Recorded"],
+      ["abandoned", "Abandoned"],
+      ["noStatus", "No status"],
+    ],
+  },
+  {
+    title: "Other",
+    options: [
+      ["inbox", "Inbox"],
+      ["unallocated", "Unallocated"],
+    ],
+  },
+];
+
+export function SampleVisibilityPopover({ visibility, onChange }) {
+  function setOption(key, checked) {
+    const next = { ...visibility, [key]: checked };
+    saveSamplesVisibility(next);
+    onChange(next);
+  }
+
+  return (
+    <Popover width={230} position="bottom-end" shadow="md">
+      <Popover.Target>
+        <ActionIcon
+          variant="subtle"
+          size="lg"
+          aria-label="Show sections"
+          title="Show sections"
+        >
+          <IconEye size={20} stroke={1.8} aria-hidden="true" />
+        </ActionIcon>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="sm">
+          <Group justify="space-between">
+            <Text fw={650}>Show</Text>
+            <Group gap={0}>
+              <Button
+                variant="subtle"
+                size="compact-xs"
+                onClick={() => {
+                  const next = allSamplesVisible();
+                  saveSamplesVisibility(next);
+                  onChange(next);
+                }}
+              >
+                Show all
+              </Button>
+              <Button
+                variant="subtle"
+                size="compact-xs"
+                onClick={() => {
+                  const next = noSamplesVisible();
+                  saveSamplesVisibility(next);
+                  onChange(next);
+                }}
+              >
+                None
+              </Button>
+            </Group>
+          </Group>
+          {VISIBILITY_OPTIONS.map((section) => (
+            <Stack key={section.title} gap={4}>
+              <Text size="xs" fw={700} c="dimmed">
+                {section.title}
+              </Text>
+              {section.options.map(([key, label]) => (
+                <Checkbox
+                  key={key}
+                  label={label}
+                  checked={visibility[key]}
+                  onChange={(event) =>
+                    setOption(key, event.currentTarget.checked)
+                  }
+                />
+              ))}
+            </Stack>
+          ))}
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
 }
 
 export function SongTitleSearch({ value, onChange }) {
@@ -238,6 +436,7 @@ export default function SamplesPage() {
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const [songSearch, setSongSearch] = useState("");
   const [reviewFilter, setReviewFilter] = useState("all");
+  const [visibility, setVisibility] = useState(readSamplesVisibility);
   const [bulkReanalysing, setBulkReanalysing] = useState(false);
   const [bulkReanalysisMessage, setBulkReanalysisMessage] = useState(null);
   const [bulkReanalysisError, setBulkReanalysisError] = useState(null);
@@ -360,48 +559,23 @@ export default function SamplesPage() {
     }
   }
 
-  const filteredSamples = useMemo(
-    () => filterSamplesByReview(
-      filterSamplesBySongTitle(filterSamples(samples), songSearch),
-      reviewFilter,
+  const groups = useMemo(
+    () => filterVisibleSampleGroups(
+      groupSamples(samples),
+      visibility,
+      (groupSamplesList) => filterSamplesByReview(
+        filterSamplesBySongTitle(
+          filterSamples(groupSamplesList),
+          songSearch,
+        ),
+        reviewFilter,
+      ),
     ),
-    [filterSamples, reviewFilter, samples, songSearch]
+    [filterSamples, reviewFilter, samples, songSearch, visibility],
   );
-
-  const groups = useMemo(() => {
-    const grouped = new Map();
-    for (const sample of filteredSamples) {
-      const key = sample.song
-        ? `song:${sample.song.id}`
-        : sample.allocation_status === "unallocated"
-          ? "unassigned"
-          : "inbox";
-      if (!grouped.has(key)) grouped.set(key, { key, song: sample.song, samples: [] });
-      grouped.get(key).samples.push(sample);
-    }
-    return Array.from(grouped.values()).sort((first, second) => {
-      const firstOrder = first.key === "inbox"
-        ? INBOX_ORDER
-        : first.key === "unassigned"
-          ? UNASSIGNED_ORDER
-          : STATUS_ORDER[songStatus(first.song)] ?? NO_STATUS_ORDER;
-
-      const secondOrder = second.key === "inbox"
-        ? INBOX_ORDER
-        : second.key === "unassigned"
-          ? UNASSIGNED_ORDER
-          : STATUS_ORDER[songStatus(second.song)] ?? NO_STATUS_ORDER;
-
-      const orderDifference = firstOrder - secondOrder;
-      if (orderDifference !== 0) return orderDifference;
-
-      if (["inbox", "unassigned"].includes(first.key) || ["inbox", "unassigned"].includes(second.key)) {
-        return 0;
-      }
-
-      return first.song.title.localeCompare(second.song.title);
-    });
-  }, [filteredSamples]);
+  const noSectionsSelected = Object.values(visibility).every(
+    (visible) => !visible
+  );
 
   function replaceSong(updatedSong) {
     setSamples((current) => current.map((sample) =>
@@ -788,19 +962,25 @@ export default function SamplesPage() {
               </Button>
             </Group>
 
-            <ActionIcon
-              variant={activeFilterCount > 0 ? "light" : "subtle"}
-              size="lg"
-              aria-label={
-                activeFilterCount > 0
-                  ? `Open controls, ${activeFilterCount} active filters`
-                  : "Open controls"
-              }
-              title="Controls"
-              onClick={() => setControlsOpened(true)}
-            >
-              <IconSettings size={20} stroke={1.8} aria-hidden="true" />
-            </ActionIcon>
+            <Group gap={4}>
+              <SampleVisibilityPopover
+                visibility={visibility}
+                onChange={setVisibility}
+              />
+              <ActionIcon
+                variant={activeFilterCount > 0 ? "light" : "subtle"}
+                size="lg"
+                aria-label={
+                  activeFilterCount > 0
+                    ? `Open controls, ${activeFilterCount} active filters`
+                    : "Open controls"
+                }
+                title="Controls"
+                onClick={() => setControlsOpened(true)}
+              >
+                <IconSettings size={20} stroke={1.8} aria-hidden="true" />
+              </ActionIcon>
+            </Group>
           </Group>
 
           <Group align="end" wrap="nowrap" gap="xs">
@@ -856,11 +1036,13 @@ export default function SamplesPage() {
           {groups.length === 0 ? (
             <Paper withBorder p="xl">
               <Text c="dimmed" ta="center">
-                {activeFilterCount > 0
-                  || songSearch.trim()
-                  || reviewFilter !== "all"
-                  ? "No samples match the current filters."
-                  : "No samples have been added yet."}
+                {noSectionsSelected
+                  ? "No sections selected. Use Show sections to choose what to display."
+                  : activeFilterCount > 0
+                      || songSearch.trim()
+                      || reviewFilter !== "all"
+                    ? "No samples match the current filters."
+                    : "No samples in the selected sections."}
               </Text>
             </Paper>
           ) : (
