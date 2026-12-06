@@ -1109,19 +1109,8 @@ function DroppableGroup({
               >
                 {group.song.title}
               </Title>
-              <TagSummary
-                tags={group.song.tags}
-              />
             </Group>
           ) : <Title order={2} size="h4">{group.key === "inbox" ? "Inbox" : "Unassigned"}</Title>}
-          <Badge
-              variant="light"
-              color={group.song ? "blue" : "gray"}
-              radius="md"
-              size="md"
-            >
-              {group.samples.length}
-            </Badge>
         </Group>        
         <Stack gap="xs">{children}</Stack>
       </Stack>
