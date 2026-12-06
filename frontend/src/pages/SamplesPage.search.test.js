@@ -12,6 +12,7 @@ import {
 import {
   filterSamplesBySongTitle,
   filterSamplesByReview,
+  replaceSampleCategoryTags,
   BulkReanalysisActions,
   SongTitleSearch,
 } from "./SamplesPage";
@@ -75,6 +76,58 @@ describe("filterSamplesByReview", () => {
       samples[1],
       samples[2],
     ]);
+  });
+
+  describe("replaceSampleCategoryTags", () => {
+    const category = {
+      id: 5,
+      name: "Purpose",
+      color: "violet",
+      tags: [
+        { id: 50, name: "Verse" },
+        { id: 51, name: "Chorus" },
+      ],
+    };
+
+    it("adds authoritative category colours without changing other tags", () => {
+      const existingTag = {
+        id: 8,
+        name: "Pinned",
+        category: "Sample Status",
+        color: "orange",
+      };
+      const result = replaceSampleCategoryTags(
+        { id: 1, tags: [existingTag] },
+        category,
+        [50],
+      );
+
+      expect(result.tags).toEqual([
+        existingTag,
+        {
+          id: 50,
+          name: "Verse",
+          category_id: 5,
+          category: "Purpose",
+          color: "violet",
+        },
+      ]);
+    });
+
+    it("uses the API response IDs to remove replaced category tags", () => {
+      const sample = {
+        id: 1,
+        tags: [
+          { id: 50, category: "Purpose", color: "violet" },
+          { id: 51, category: "Purpose", color: "violet" },
+        ],
+      };
+
+      const result = replaceSampleCategoryTags(sample, category, [51]);
+
+      expect(result.tags.map((tag) => tag.id)).toEqual([51]);
+      expect(result.tags[0].color).toBe("violet");
+    });
   });
 
   it("shows only samples that have not been reviewed", () => {

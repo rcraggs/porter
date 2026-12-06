@@ -105,6 +105,25 @@ export function filterSamplesByReview(samples, reviewFilter) {
   return samples;
 }
 
+export function replaceSampleCategoryTags(sample, category, tagIds) {
+  if (!category) return sample;
+  const categoryTagIds = new Set(
+    category.tags.map((tag) => tag.id)
+  );
+  const existing = (sample.tags ?? []).filter(
+    (tag) => !categoryTagIds.has(tag.id)
+  );
+  const selected = category.tags
+    .filter((tag) => tagIds.includes(tag.id))
+    .map((tag) => ({
+      ...tag,
+      category_id: category.id,
+      category: category.name,
+      color: category.color ?? "gray",
+    }));
+  return { ...sample, tags: [...existing, ...selected] };
+}
+
 export function SongTitleSearch({ value, onChange }) {
   return (
     <TextInput
@@ -619,17 +638,19 @@ export default function SamplesPage() {
     const category = tagCategories.find((item) => item.id === categoryId);
     setSamples((current) => current.map((sample) => {
       if (sample.id !== sampleId) return sample;
-      const categoryIds = new Set(category?.tags.map((tag) => tag.id) ?? []);
-      const existing = (sample.tags ?? []).filter((tag) => !categoryIds.has(tag.id));
-      const selected = category?.tags.filter((tag) => tagIds.includes(tag.id)).map((tag) => ({
-        ...tag,
-        category_id: category.id,
-        category: category.name,
-      })) ?? [];
-      return { ...sample, tags: [...existing, ...selected] };
+      return replaceSampleCategoryTags(sample, category, tagIds);
     }));
     try {
-      await samplesRepository.updateTags(sampleId, categoryId, tagIds);
+      const response = await samplesRepository.updateTags(
+        sampleId,
+        categoryId,
+        tagIds,
+      );
+      setSamples((current) => current.map((sample) =>
+        sample.id === response.sample_id
+          ? replaceSampleCategoryTags(sample, category, response.tag_ids)
+          : sample
+      ));
     } catch (err) {
       setSamples(previousSamples);
       setError(err.message);
