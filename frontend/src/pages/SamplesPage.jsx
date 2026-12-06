@@ -244,6 +244,7 @@ export default function SamplesPage() {
   const [ingestRunning, setIngestRunning] = useState(false);
   const [ingestMessage, setIngestMessage] = useState(null);
   const ingestFinishedRef = useRef(false);
+  const ingestStartedRef = useRef(false);
 
   const selectedSample = samples.find((sample) => sample.id === selectedSampleId) ?? null;
   const selectedSong = samples.find((sample) => sample.song?.id === selectedSongId)?.song ?? null;
@@ -306,10 +307,12 @@ export default function SamplesPage() {
     if (status.status === "completed" && !ingestFinishedRef.current) {
       ingestFinishedRef.current = true;
       await refreshSamplesAndSongs();
-      setIngestMessage(ingestSuccessMessage(status));
-    } else if (status.status === "failed") {
-      ingestFinishedRef.current = true;
-      setError(status.error ?? status.message ?? "Ingest failed");
+
+      if (ingestStartedRef.current) {
+        setIngestMessage(ingestSuccessMessage(status));
+      }
+
+      ingestStartedRef.current = false;
     }
   }
 
@@ -345,6 +348,7 @@ export default function SamplesPage() {
     ingestFinishedRef.current = false;
     try {
       await ingestRepository.start();
+      ingestStartedRef.current = true;
       setIngestRunning(true);
     } catch (err) {
       if (err.status === 409) {
