@@ -1,4 +1,5 @@
 import {
+  Accordion,
   ActionIcon,
   Alert,
   Badge,
@@ -34,6 +35,7 @@ import { songsRepository } from "../data/songsRepository";
 import TagSummary from "../components/TagSummary";
 import { samplesNeedSongMetadata } from "../utils/songMetadata";
 import { reanalyseSampleOnClose } from "../utils/sampleReview";
+import { splitVisibleSongSamples } from "../utils/sampleStatus";
 
 
 function songStatus(song) {
@@ -120,6 +122,10 @@ export default function SongPage() {
         : samples
     ),
     [filterSamples, filterSongSamples, samples]
+  );
+  const { visible: activeSongSamples, hidden: hiddenSongSamples } = useMemo(
+    () => splitVisibleSongSamples(visibleSongSamples),
+    [visibleSongSamples],
   );
 
   const canApplySongMetadata = useMemo(
@@ -514,7 +520,7 @@ export default function SongPage() {
 
             <Group gap="xs">
               <Badge variant="light">
-                {visibleSongSamples.length} {visibleSongSamples.length === 1 ? "sample" : "samples"}
+                {activeSongSamples.length} {activeSongSamples.length === 1 ? "sample" : "samples"}
               </Badge>
 
               <ActionIcon
@@ -629,7 +635,7 @@ export default function SongPage() {
               Samples in this song
             </Title>
             <SampleList
-              samples={visibleSongSamples}
+              samples={activeSongSamples}
               onPlay={handlePlay}
               audioAvailable={audioAvailable}
               onOpen={serverAvailable ? (sample) => setSelectedSampleId(sample.id) : undefined}
@@ -643,6 +649,29 @@ export default function SongPage() {
                   : "This song has no samples yet."
               }
             />
+            {hiddenSongSamples.length > 0 && (
+              <Accordion variant="contained" mt="xs">
+                <Accordion.Item value="hidden-song-samples">
+                  <Accordion.Control>
+                    Show hidden samples ({hiddenSongSamples.length})
+                  </Accordion.Control>
+                  <Accordion.Panel>
+                    <SampleList
+                      samples={hiddenSongSamples}
+                      onPlay={handlePlay}
+                      audioAvailable={audioAvailable}
+                      onOpen={serverAvailable
+                        ? (sample) => setSelectedSampleId(sample.id)
+                        : undefined}
+                      playingSampleId={player.playingSampleId}
+                      isPlaying={player.isPlaying}
+                      showStatusEmoji={showStatusIcons}
+                      showStatusBackground={showStatusBackground}
+                    />
+                  </Accordion.Panel>
+                </Accordion.Item>
+              </Accordion>
+            )}
           </Stack>
           {possibleMatchSamples.length > 0 && (
             <Stack gap="xs">
