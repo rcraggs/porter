@@ -1373,7 +1373,7 @@ def test_sample_preview_range_can_be_reset(client, audio_sample):
         ("put", "/preview", {"start_seconds": 3.0, "end_seconds": None}),
     ],
 )
-def test_preview_change_invalidates_loudness(
+def test_preview_change_does_not_invalidate_loudness(
     client, audio_sample, test_database, method, url_suffix, payload
 ):
     sample_id, _ = audio_sample
@@ -1389,7 +1389,7 @@ def test_preview_change_invalidates_loudness(
     )
 
     assert response.status_code == 200
-    assert response.json()["loudness_lufs"] is None
+    assert response.json()["loudness_lufs"] == -24.1
 
 
 def test_unchanged_preview_preserves_loudness(
