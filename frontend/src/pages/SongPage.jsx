@@ -533,10 +533,6 @@ export default function SongPage() {
             </Button>
 
             <Group gap="xs">
-              <Badge variant="light">
-                {activeSongSamples.length} {activeSongSamples.length === 1 ? "sample" : "samples"}
-              </Badge>
-
               <ActionIcon
                 variant={activeFilterCount > 0 ? "light" : "subtle"}
                 size="lg"
@@ -640,7 +636,7 @@ export default function SongPage() {
 
           <Stack gap="xs">
             <Title order={2} size="h4">
-              Samples in this song
+              Samples
             </Title>
             <SampleList
               samples={activeSongSamples}
