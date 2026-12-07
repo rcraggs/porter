@@ -1,8 +1,10 @@
 import {
   ActionIcon,
   Box,
+  Button,
   Drawer,
   Group,
+  Modal,
   Select,
   Stack,
   Text,
@@ -10,7 +12,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import TagWall from "./TagWall";
 
@@ -32,12 +34,14 @@ export default function SongEditorDrawer({
   onClose,
   onUpdate,
   onTagsChange,
+  onDelete,
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [bpm, setBpm] = useState("");
   const [timeSignature, setTimeSignature] = useState("Unknown");
+  const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
 
   useEffect(() => {
     setEditingTitle(false);
@@ -45,6 +49,7 @@ export default function SongEditorDrawer({
     setNotes(song?.notes ?? "");
     setBpm(song?.bpm != null ? String(Math.round(song.bpm / 10) * 10) : "");
     setTimeSignature(song?.time_signature ?? "Unknown");
+    setDeleteConfirmationOpen(false);
   }, [song]);
 
   if (!song) return null;
@@ -180,7 +185,52 @@ export default function SongEditorDrawer({
             })}
           </Group>
         </Box>
+        {onDelete && (
+          <Group justify="flex-end">
+            <Button
+              color="red"
+              variant="light"
+              leftSection={<IconTrash size={18} />}
+              disabled={saving}
+              onClick={() => setDeleteConfirmationOpen(true)}
+            >
+              Delete song
+            </Button>
+          </Group>
+        )}
       </Stack>
+      <Modal
+        opened={deleteConfirmationOpen}
+        onClose={() => setDeleteConfirmationOpen(false)}
+        title="Delete song?"
+        centered
+      >
+        <Stack>
+          <Text>
+            Delete “{song.title}”? All samples allocated to this song will be
+            marked unallocated.
+          </Text>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => setDeleteConfirmationOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              color="red"
+              loading={saving}
+              leftSection={<IconTrash size={18} />}
+              onClick={async () => {
+                await onDelete(song);
+                setDeleteConfirmationOpen(false);
+              }}
+            >
+              Delete
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Drawer>
   );
 }

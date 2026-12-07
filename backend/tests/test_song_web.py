@@ -121,6 +121,35 @@ def test_song_status_rejects_unknown_value(client, song_data):
     response = client.patch(f"/api/songs/{song_data['song_id']}", json={"status": "provisional"})
     assert response.status_code == 400
 
+
+def test_delete_song_unallocates_member_samples(client, song_data, test_database):
+    Session, tmp_path = test_database
+    path = tmp_path / "member.mp3"
+    path.write_bytes(b"audio")
+    with Session() as db:
+        sample = Sample(
+            filename="member.mp3",
+            path=str(path),
+            created_at=datetime.now(timezone.utc),
+            song_id=song_data["song_id"],
+        )
+        db.add(sample)
+        db.commit()
+        sample_id = sample.id
+
+    response = client.delete(f"/api/songs/{song_data['song_id']}")
+    assert response.status_code == 200
+    assert response.json() == {
+        "song_id": song_data["song_id"],
+        "samples_unallocated": 1,
+    }
+
+    with Session() as db:
+        sample = db.get(Sample, sample_id)
+        assert sample.song_id is None
+        assert sample.allocation_status == "unallocated"
+        assert db.get(Song, song_data["song_id"]) is None
+
 def test_samples_return_full_song_metadata(client, song_data, test_database):
     Session, tmp_path = test_database
     path = tmp_path / "sample.mp3"

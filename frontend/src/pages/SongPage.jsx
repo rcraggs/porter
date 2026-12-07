@@ -17,7 +17,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconArrowLeft, IconMetronome, IconPencil, IconSettings, IconArrowDown, } from "@tabler/icons-react";
+import { IconArrowLeft, IconPencil, IconSettings, IconArrowDown, } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
@@ -386,6 +386,20 @@ export default function SongPage() {
     }
   }
 
+  async function deleteSong() {
+    setSavingSong(true);
+    setError(null);
+    try {
+      await songsRepository.delete(song.id);
+      navigate(-1);
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSong(false);
+    }
+  }
+
   async function updateSongTags(songIdToUpdate, categoryId, tagIds) {
     setSavingSong(true);
     setError(null);
@@ -570,11 +584,6 @@ export default function SongPage() {
                     onClick={() => setInheritMetadataOpen(true)}
                   >
                     <Group gap={0} wrap="nowrap">
-                      <IconMetronome
-                        size={18}
-                        stroke={1.8}
-                        aria-hidden="true"
-                      />
                       <IconArrowDown
                         size={13}
                         stroke={2}
@@ -600,7 +609,6 @@ export default function SongPage() {
               <Group gap="xs">
                 {(song.bpm != null || (song.time_signature && song.time_signature !== "Unknown")) && (
                   <Group gap={5} wrap="nowrap">
-                    <IconMetronome size={16} stroke={1.8} aria-hidden="true" />
                     <Text size="sm" c="dimmed">
                       {[
                         song.bpm != null ? `${Math.round(song.bpm)} BPM` : null,
@@ -803,6 +811,7 @@ export default function SongPage() {
         onClose={() => setSongEditorOpened(false)}
         onUpdate={updateSong}
         onTagsChange={updateSongTags}
+        onDelete={deleteSong}
       />
 
       <Drawer

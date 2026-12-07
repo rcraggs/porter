@@ -42,6 +42,13 @@ export const songsRepository = {
     });
   },
 
+  delete(songId, { signal } = {}) {
+    return request(`/api/songs/${songId}`, {
+      method: "DELETE",
+      signal,
+    });
+  },
+
   updateTags(songId, categoryId, tagIds, { signal } = {}) {
     return request(`/api/songs/${songId}/tags/${categoryId}`, {
       method: "PUT",

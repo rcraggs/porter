@@ -619,6 +619,26 @@ export default function SamplesPage() {
     }
   }
 
+  async function deleteSong(song) {
+    setSavingSong(true);
+    setError(null);
+    try {
+      await songsRepository.delete(song.id);
+      setSelectedSongId(null);
+      setSamples((current) => current.map((sample) =>
+        sample.song?.id === song.id
+          ? { ...sample, song: null, allocation_status: "unallocated" }
+          : sample
+      ));
+      setSongs((current) => current.filter((item) => item.id !== song.id));
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setSavingSong(false);
+    }
+  }
+
   async function updateSongTags(songId, categoryId, tagIds) {
     setSavingSong(true);
     setError(null);
@@ -1144,6 +1164,7 @@ export default function SamplesPage() {
         onClose={() => setSelectedSongId(null)}
         onUpdate={updateSong}
         onTagsChange={updateSongTags}
+        onDelete={deleteSong}
       />
 
       <Drawer

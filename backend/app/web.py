@@ -1104,6 +1104,34 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
         return serialise_song(db, song)
 
 
+@api_router.delete("/songs/{song_id}")
+def delete_song(song_id: int) -> dict:
+    with SessionLocal() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            raise HTTPException(status_code=404, detail="Song not found")
+
+        samples = db.scalars(
+            select(Sample).where(Sample.song_id == song_id)
+        ).all()
+        for sample in samples:
+            sample.song_id = None
+            sample.allocation_status = "unallocated"
+
+        db.execute(delete(SongTag).where(SongTag.song_id == song_id))
+        db.execute(
+            delete(SampleSongMatchRejection).where(
+                SampleSongMatchRejection.song_id == song_id
+            )
+        )
+        db.delete(song)
+        db.commit()
+        return {
+            "song_id": song_id,
+            "samples_unallocated": len(samples),
+        }
+
+
 @api_router.post("/songs/{song_id}/apply-metadata-to-samples")
 def apply_song_metadata_to_samples(song_id: int, request: SongMetadataInheritanceRequest) -> dict:
     with SessionLocal() as db:
