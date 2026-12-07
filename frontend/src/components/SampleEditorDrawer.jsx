@@ -33,6 +33,7 @@ import TagWall from "./TagWall";
 import TapTempo from "./TapTempo";
 import { beatConfidenceColor } from "../utils/confidenceColor";
 import { isSampleReviewed } from "../utils/sampleReview";
+import { previewDuration } from "../audio/previewRange";
 
 const TIME_SIGNATURE_OPTIONS = [
   "4/4",
@@ -97,6 +98,18 @@ function resetTitle(filename) {
   return name.replace(/\.[^.]+$/, "") || name;
 }
 
+function formatDuration(seconds) {
+  if (seconds == null || !Number.isFinite(Number(seconds))) return "Unknown";
+
+  const totalSeconds = Math.max(0, Math.round(Number(seconds)));
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+
+  return minutes > 0
+    ? `${minutes}:${String(remainingSeconds).padStart(2, "0")}`
+    : `${remainingSeconds}s`;
+}
+
 export function SampleReviewAction({ sample, saving, onUpdate, onReview }) {
   if (isSampleReviewed(sample) || !onReview) return null;
 
@@ -138,6 +151,17 @@ export function SampleInformation({
   const payload = useMemo(() => draftPayload(sample, draft), [draft, sample]);
   const dirty = Object.keys(payload).length > 0;
   const songBpm = sample.song?.bpm;
+  const totalDuration = Number(sample.duration_seconds);
+  const previewDurationSeconds = previewDuration(sample);
+  const durationText = formatDuration(previewDurationSeconds);
+  const totalDurationText = Number.isFinite(totalDuration)
+    ? formatDuration(totalDuration)
+    : "Unknown";
+  const createdText = sample.created_at
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+        new Date(sample.created_at),
+      )
+    : "Unknown";
   const bpmOptions = useMemo(
     () => sampleBpmOptions(sample.bpm, songBpm),
     [sample.bpm, songBpm],
@@ -263,6 +287,13 @@ export function SampleInformation({
                 </Text>
               )}
             </div>
+            <Text size="sm" c="dimmed" className="sample-information-details">
+              Created: {createdText} &nbsp; Duration: {durationText}
+              {Math.round(previewDurationSeconds) !== Math.round(totalDuration)
+                && totalDurationText !== "Unknown"
+                ? ` (${totalDurationText} total)`
+                : ""}
+            </Text>
           </>
         ) : (
           <>

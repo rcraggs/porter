@@ -322,6 +322,10 @@ button {
   min-width: 0;
 }
 
+.song-tap-tempo-row {
+  display: flex;
+}
+
 .song-status-choice-row {
   display: flex;
   align-items: center;

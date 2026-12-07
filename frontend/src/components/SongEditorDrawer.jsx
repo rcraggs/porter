@@ -15,6 +15,7 @@ import {
 import { IconCheck, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import TagWall from "./TagWall";
+import TapTempo from "./TapTempo";
 
 const SONG_STATUS_OPTIONS = ["Current", "Finished", "Recorded", "Abandoned"];
 const TIME_SIGNATURE_OPTIONS = ["4/4", "3/4", "6/8", "2/4", "Unknown"];
@@ -150,6 +151,19 @@ export default function SongEditorDrawer({
             disabled={saving}
             onChange={(event) => setNotes(event.target.value)}
             onBlur={saveNotes}
+          />
+        </Box>
+        <Box className="song-tap-tempo-row">
+          <TapTempo
+            key={song.id}
+            options={SONG_BPM_OPTIONS}
+            disabled={saving}
+            onApply={(value) => {
+              setBpm(String(value));
+              if (value !== song.bpm) {
+                onUpdate(song.id, { bpm: value });
+              }
+            }}
           />
         </Box>
         <TagWall

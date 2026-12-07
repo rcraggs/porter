@@ -58,6 +58,10 @@ describe("SampleInformation", () => {
     const view = renderInformation(vi.fn(), vi.fn(), {
       ...sample,
       notes: null,
+      created_at: "2026-01-02T12:00:00Z",
+      duration_seconds: 90,
+      preview_start_seconds: 10,
+      preview_end_seconds: 40,
     });
 
     expect(within(view.container).getByText("Demo")).toBeTruthy();
@@ -66,6 +70,8 @@ describe("SampleInformation", () => {
     })).toBeTruthy();
     expect(within(view.container).queryByRole("textbox", { name: "Title" })).toBeNull();
     expect(within(view.container).queryByText("Initial note")).toBeNull();
+    expect(within(view.container).getByText(/Created: .* Duration: 30s \(1:30 total\)/))
+      .toBeTruthy();
   });
 
   it("keeps edits local and sends one combined PATCH on save", async () => {
@@ -76,6 +82,7 @@ describe("SampleInformation", () => {
     await user.click(
       within(view.container).getByRole("button", { name: "Edit sample information" }),
     );
+    expect(within(view.container).queryByText(/Created: .* Duration:/)).toBeNull();
     await user.clear(within(view.container).getByRole("textbox", { name: "Title" }));
     await user.type(within(view.container).getByRole("textbox", { name: "Title" }), "Revised");
     await user.clear(within(view.container).getByRole("textbox", { name: "Notes" }));

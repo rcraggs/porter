@@ -38,6 +38,15 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8001', changeOrigin: true },
     },
   },
+  preview: {
+    port: 8008,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8001',
+        changeOrigin: true,
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
