@@ -1,6 +1,6 @@
 import {
   ActionIcon,
-  Button,
+  Box,
   Drawer,
   Group,
   Select,
@@ -10,6 +10,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
+import { IconCheck } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import TagWall from "./TagWall";
 
@@ -48,11 +49,6 @@ export default function SongEditorDrawer({
 
   if (!song) return null;
 
-  function selectedTagIds(category) {
-    const ids = new Set(category.tags.map((tag) => tag.id));
-    return (song.tags ?? []).filter((tag) => ids.has(tag.id)).map((tag) => tag.id);
-  }
-
   async function saveTitle() {
     const value = title.trim();
     if (!value) setTitle(song.title);
@@ -63,11 +59,6 @@ export default function SongEditorDrawer({
   async function saveNotes() {
     const value = notes.trim();
     if (value !== (song.notes ?? "")) await onUpdate(song.id, { notes: value || null });
-  }
-
-  async function saveBpm() {
-    const value = bpm === "" || bpm === null ? null : Number(bpm);
-    if (value !== song.bpm) await onUpdate(song.id, { bpm: value });
   }
 
   const created = song.created_at
@@ -116,20 +107,7 @@ export default function SongEditorDrawer({
     >
       <Stack gap="lg">
         <Text size="sm" c="dimmed">Created {created}</Text>
-        <Group grow wrap="wrap" align="flex-start">
-          <Select
-            label="Status"
-            placeholder="No status"
-            data={SONG_STATUS_OPTIONS}
-            value={song.status ?? null}
-            disabled={saving}
-            clearable
-            onChange={(value) => {
-              if ((value ?? null) !== (song.status ?? null)) {
-                onUpdate(song.id, { status: value ?? null });
-              }
-            }}
-          />
+        <Box className="song-editor-metadata-grid">
           <Select
             label="BPM"
             placeholder="No BPM"
@@ -160,21 +138,48 @@ export default function SongEditorDrawer({
               }
             }}
           />
-        </Group>
-        <Textarea
-          label="Notes"
-          value={notes}
-          minRows={4}
-          disabled={saving}
-          onChange={(event) => setNotes(event.target.value)}
-          onBlur={saveNotes}
-        />
+          <Textarea
+            label="Notes"
+            value={notes}
+            minRows={4}
+            disabled={saving}
+            onChange={(event) => setNotes(event.target.value)}
+            onBlur={saveNotes}
+          />
+        </Box>
         <TagWall
           item={song}
           categories={categories}
           saving={saving}
           onTagsChange={onTagsChange}
         />
+        <Box className="song-status-choice-row">
+          <Text size="sm" fw={600} c="dimmed">
+            Status
+          </Text>
+          <Group gap={8} wrap="wrap">
+            {SONG_STATUS_OPTIONS.map((status) => {
+              const selected = song.status === status;
+              return (
+                <Box
+                  key={status}
+                  component="button"
+                  type="button"
+                  disabled={saving}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    const nextStatus = selected ? null : status;
+                    onUpdate(song.id, { status: nextStatus });
+                  }}
+                  className={`song-status-choice ${selected ? "is-selected" : ""}`}
+                >
+                  {selected && <IconCheck size={14} stroke={2.5} />}
+                  <span>{status}</span>
+                </Box>
+              );
+            })}
+          </Group>
+        </Box>
       </Stack>
     </Drawer>
   );

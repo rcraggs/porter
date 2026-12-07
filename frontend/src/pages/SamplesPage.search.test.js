@@ -116,6 +116,35 @@ describe("Samples visibility", () => {
     ).toEqual(["inbox"]);
   });
 
+  it("hides status-muted song samples and reports their count", () => {
+    const groups = groupSamples([
+      {
+        id: 1,
+        song: { id: 1, status: "Current", title: "Song" },
+        tags: [],
+      },
+      {
+        id: 2,
+        song: { id: 1, status: "Current", title: "Song" },
+        tags: [{ id: 2, category: "Sample Status", name: "Hidden" }],
+      },
+      {
+        id: 3,
+        song: { id: 1, status: "Current", title: "Song" },
+        tags: [{ id: 3, category: "Sample Status", name: "Redundant" }],
+      },
+    ]);
+
+    const [group] = filterVisibleSampleGroups(
+      groups,
+      DEFAULT_VISIBILITY,
+      (items) => items,
+    );
+
+    expect(group.samples.map((sample) => sample.id)).toEqual([1]);
+    expect(group.hiddenCount).toBe(2);
+  });
+
   it("persists checkbox changes and defines Show all", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

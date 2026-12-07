@@ -65,6 +65,7 @@ import {
   isSampleReviewed,
   reanalyseSampleOnClose,
 } from "../utils/sampleReview";
+import { splitVisibleSongSamples } from "../utils/sampleStatus";
 
 
 export const STATUS_ORDER = {
@@ -224,11 +225,19 @@ export function sectionVisibilityKey(group) {
 export function filterVisibleSampleGroups(groups, visibility, filterSampleList) {
   return groups
     .filter((group) => visibility[sectionVisibilityKey(group)] !== false)
-    .map((group) => ({
-      ...group,
-      samples: filterSampleList(group.samples),
-    }))
-    .filter((group) => group.samples.length > 0);
+    .map((group) => {
+      const filtered = filterSampleList(group.samples);
+      if (!group.song) {
+        return { ...group, samples: filtered, hiddenCount: 0 };
+      }
+      const { visible, hidden } = splitVisibleSongSamples(filtered);
+      return {
+        ...group,
+        samples: visible,
+        hiddenCount: hidden.length,
+      };
+    })
+    .filter((group) => group.samples.length > 0 || group.hiddenCount > 0);
 }
 
 const VISIBILITY_OPTIONS = [
@@ -1075,6 +1084,13 @@ export default function SamplesPage() {
                         </DraggableSample>
                       )}
                     />
+                    {group.hiddenCount > 0 && (
+                      <Text size="xs" c="dimmed" mt={6}>
+                        {group.hiddenCount} hidden or redundant{" "}
+                        {group.hiddenCount === 1 ? "sample" : "samples"} not
+                        shown.
+                      </Text>
+                    )}
                   </DroppableGroup>
                 ))}
               </Stack>
@@ -1100,6 +1116,7 @@ export default function SamplesPage() {
           );
         }}
         onUpdate={updateSample}
+        onUpdateSong={updateSong}
         onInheritSongMetadata={inheritSampleSongMetadata}
         onTagsChange={updateSampleTags}
         onAssignSong={(song) =>

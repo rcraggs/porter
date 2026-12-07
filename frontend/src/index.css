@@ -241,7 +241,11 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-xs);
+}
+
+.sample-information {
+  margin-top: 0;
 }
 
 .sample-information-view {
@@ -305,6 +309,52 @@ button {
   right: var(--mantine-spacing-sm);
   bottom: var(--mantine-spacing-sm);
   z-index: 10;
+}
+
+.song-editor-metadata-grid {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.6fr) minmax(160px, 0.8fr) minmax(220px, 2fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.song-editor-metadata-grid > * {
+  min-width: 0;
+}
+
+.song-status-choice-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-outline);
+  border-radius: var(--mantine-radius-md);
+  background: color-mix(in srgb, var(--app-surface-solid) 78%, transparent);
+}
+
+.song-status-choice {
+  min-height: 32px;
+  padding-inline: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--mantine-color-blue-4);
+  border-radius: 999px;
+  color: var(--mantine-color-blue-9);
+  background: var(--mantine-color-blue-0);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.song-status-choice.is-selected {
+  color: white;
+  border-color: var(--mantine-color-blue-7);
+  background: var(--mantine-color-blue-7);
+  font-weight: 650;
 }
 
 .sample-card:focus-visible,
@@ -372,6 +422,14 @@ button {
 
   .sample-information-notes,
   .sample-information-edit-fields > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .song-editor-metadata-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .song-editor-metadata-grid > :last-child {
     grid-column: 1 / -1;
   }
 }

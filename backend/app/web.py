@@ -445,8 +445,6 @@ def update_sample_preview(
         )
         sample.preview_start_seconds = preview.start_seconds
         sample.preview_end_seconds = preview.end_seconds
-        if preview_changed:
-            sample.loudness_lufs = None
 
         db.commit()
         db.refresh(sample)
@@ -546,8 +544,7 @@ def update_sample(sample_id: int, update: SampleUpdate) -> dict:
             )
             sample.preview_start_seconds = next_start
             sample.preview_end_seconds = next_end
-            if preview_changed:
-                sample.loudness_lufs = None
+
 
         db.commit()
         db.refresh(sample)

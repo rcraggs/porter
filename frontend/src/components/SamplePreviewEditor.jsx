@@ -154,16 +154,6 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
       </Stack>
       <div ref={containerRef} style={{ border: "1px solid #a7a7a3", background: "#fff",
         height: 58, overflow: "hidden", flex: 1, minWidth: 0 }} />
-      {hasValidLoudness(sample) && (
-        <IconSpeakerphone
-          size={20}
-          stroke={1.8}
-          role="img"
-          aria-label="Loudness analysed"
-          title="Loudness analysed"
-          style={{ flexShrink: 0 }}
-        />
-      )}
     </Group>
     {saveError && <Text size="xs" c="red">{saveError}</Text>}
   </Stack>;

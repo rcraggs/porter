@@ -17,6 +17,7 @@ import {
 } from "@mantine/core";
 import {
   IconCheck,
+  IconArrowUp,
   IconCopy,
   IconEdit,
   IconMusicQuestion,
@@ -127,6 +128,9 @@ export function SampleInformation({
   onUpdate,
   onEditStateChange,
   onDiscardRequest,
+  onClose,
+  onReview,
+  onUpdateSong,
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => draftFromSample(sample));
@@ -193,17 +197,51 @@ export function SampleInformation({
         {!editing ? (
           <>
             <Group justify="space-between" align="flex-start" wrap="nowrap">
-              <Title order={2} size="h4" style={{ minWidth: 0 }}>
+              <Title order={2} size="h4" style={{ minWidth: 0, flex: 1 }}>
                 {displayTitle(sample)}
               </Title>
-              <ActionIcon
-                variant="subtle"
-                aria-label="Edit sample information"
-                title="Edit sample information"
-                onClick={enterEditMode}
-              >
-                <IconEdit size={18} aria-hidden="true" />
-              </ActionIcon>
+              <Group gap={4} wrap="nowrap">
+                <ActionIcon
+                  variant="subtle"
+                  aria-label="Edit sample information"
+                  title="Edit sample information"
+                  onClick={enterEditMode}
+                >
+                  <IconEdit size={18} aria-hidden="true" />
+                </ActionIcon>
+                <SampleReviewAction
+                  sample={sample}
+                  saving={saving}
+                  onUpdate={onUpdate}
+                  onReview={onReview}
+                />
+                {sample.song && onUpdateSong && (
+                  <ActionIcon
+                    variant="subtle"
+                    aria-label={`Make ${sample.song.title} inherit BPM and time signature`}
+                    title="Song inherit BPM and Time Signature"
+                    disabled={saving}
+                    onClick={() => onUpdateSong(sample.song.id, {
+                      bpm: sample.bpm == null
+                        ? null
+                        : Math.round(sample.bpm / 10) * 10,
+                      time_signature: canonicalTimeSignature(
+                        sample.time_signature,
+                      ),
+                    })}
+                  >
+                    <IconArrowUp size={18} stroke={1.8} aria-hidden="true" />
+                  </ActionIcon>
+                )}
+                <ActionIcon
+                  variant="subtle"
+                  aria-label="Close sample editor"
+                  title="Close"
+                  onClick={onClose}
+                >
+                  <IconX size={18} aria-hidden="true" />
+                </ActionIcon>
+              </Group>
             </Group>
             <div className="sample-information-view">
               <Text
@@ -405,6 +443,7 @@ export default function SampleEditorDrawer({
   onLeaveUnassigned,
   onReturnToInbox,
   onReview,
+  onUpdateSong,
   onReanalyse,
   onDuplicate,
   onDelete,
@@ -465,13 +504,11 @@ export default function SampleEditorDrawer({
       position="bottom"
       size="85dvh"
       radius="xl"
-      withCloseButton
-      closeButtonProps={{ "aria-label": "Close sample editor", title: "Close" }}
+      withCloseButton={false}
       styles={{
         content: { overflow: "hidden", height: "85vh" },
-        body: { height: "calc(85vh - 60px)", padding: 0, overflow: "hidden" },
+        body: { height: "85vh", padding: 0, overflow: "hidden" },
       }}
-      title={displayTitle(sample)}
     >
       <Stack gap={0} style={{ height: "100%" }}>
         <Box className="sample-editor-scroll">
@@ -482,6 +519,9 @@ export default function SampleEditorDrawer({
               onUpdate={onUpdate}
               onEditStateChange={setEditState}
               onDiscardRequest={requestDiscard}
+              onClose={closeDrawer}
+              onReview={onReview}
+              onUpdateSong={onUpdateSong}
             />
 
             <Paper component="section" withBorder p="md">
@@ -515,15 +555,6 @@ export default function SampleEditorDrawer({
                 onReturnToInbox={onReturnToInbox}
               />
             </Paper>
-
-            <Group gap="xs" justify="flex-end">
-              <SampleReviewAction
-                sample={sample}
-                saving={saving}
-                onUpdate={onUpdate}
-                onReview={onReview}
-              />
-            </Group>
 
             <AdvancedSampleActions
               sample={sample}

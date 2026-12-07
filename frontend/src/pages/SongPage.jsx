@@ -755,6 +755,7 @@ export default function SongPage() {
           );
         }}
         onUpdate={updateSample}
+        onUpdateSong={updateSong}
         onInheritSongMetadata={inheritSampleSongMetadata}
         onTagsChange={updateSampleTags}
         onAssignSong={(targetSong) =>

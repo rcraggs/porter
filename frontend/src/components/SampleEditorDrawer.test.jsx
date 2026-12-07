@@ -31,6 +31,7 @@ function renderInformation(
   onUpdate = vi.fn(),
   onDiscardRequest = vi.fn(),
   sampleOverride = sample,
+  extraProps = {},
 ) {
   return {
     onUpdate,
@@ -45,6 +46,7 @@ function renderInformation(
           onUpdate,
           onDiscardRequest,
           onEditStateChange: vi.fn(),
+          ...extraProps,
         }),
       ),
     ),
@@ -97,6 +99,41 @@ describe("SampleInformation", () => {
     expect(options[0]).toEqual({ value: "none", label: "--" });
     expect(options).toContainEqual({ value: "115.38", label: "115.38" });
     expect(options).toContainEqual({ value: "120", label: "120 ★" });
+  });
+
+  it("shows one close control and passes rounded metadata upward", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onUpdateSong = vi.fn();
+    const view = renderInformation(
+      vi.fn(),
+      vi.fn(),
+      { ...sample, bpm: 126.4 },
+      { onClose, onUpdateSong, onReview: vi.fn() },
+    );
+
+    expect(within(view.container).getAllByRole(
+      "button",
+      { name: "Close sample editor" },
+    )).toHaveLength(1);
+
+    const button = within(view.container).getByRole("button", {
+      name: "Make Song inherit BPM and time signature",
+    });
+    await user.click(button);
+    expect(onUpdateSong).toHaveBeenCalledWith(4, {
+      bpm: 130,
+      time_signature: "4/4",
+    });
+    await user.click(
+      within(view.container).getByRole("button", {
+        name: "Edit sample information",
+      }),
+    );
+    expect(within(view.container).getAllByRole(
+      "button",
+      { name: "Cancel sample information editing" },
+    )).toHaveLength(1);
   });
 
   it("requests discard before cancelling dirty edits", async () => {

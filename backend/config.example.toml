@@ -66,7 +66,13 @@ strip_terms = [
   "other",
   "the",
   "full",
-  "a"
+  "piano",
+  "acoustic",
+  "guitar",
+  "vocals",
+  "vocal",
+  "vox"
+
 ]
 
 strip_patterns = [
