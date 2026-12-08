@@ -1,0 +1,13 @@
+---
+globs:
+  - "backend/**"
+  - "frontend/**"
+  - "tools/bpm-worker/**"
+---
+- Run tests targeted to the changed behavior; add or adjust focused tests when needed.
+- For backend tests, work from `backend/` and select `MUSIC_SAMPLES_CONFIG` pointing to a disposable test configuration.
+- Never run tests or migrations against production data.
+- For frontend tests, work from `frontend/` and use `npm test -- --run` with appropriate test filters where supported.
+- For BPM worker tests, work from `tools/bpm-worker/` and use its isolated environment.
+- Run a frontend production build when changing Vite, PWA, service-worker, or deployment behavior.
+- Report exact commands, outcomes, and untested paths; do not claim tests passed unless executed.

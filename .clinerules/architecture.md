@@ -1,0 +1,15 @@
+---
+globs:
+  - "backend/app/**"
+  - "frontend/src/**"
+  - "tools/bpm-worker/**"
+---
+- Trace existing callers and contracts before changing shared functions or components.
+- Keep FastAPI endpoints and persistence logic in `backend/app/`; use SQLAlchemy models in `backend/app/models.py`.
+- Preserve the explicit backend configuration selection required before importing database-dependent modules.
+- Keep frontend API access and persistence behind the existing `frontend/src/data/` repositories.
+- Use the existing React contexts in `frontend/src/context/` for cross-component state.
+- Keep playback and preview logic in `frontend/src/audio/` and reuse it from pages and components.
+- Respect IndexedDB, service-worker, and offline-audio contracts when changing data shapes or caching.
+- Keep specialist BPM worker dependencies isolated in `tools/bpm-worker/`.
+- Propose new libraries, state patterns, or architectural restructuring; obtain permission before implementing them.

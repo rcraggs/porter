@@ -1,0 +1,10 @@
+---
+---
+- Inspect the relevant current files and callers before editing.
+- Describe and request approval for any new dependency or architectural change before implementing it.
+- Make the smallest practical change consistent with the requested outcome.
+- Run targeted tests appropriate to the modified areas.
+- Do not create Git commits automatically.
+- At completion, list changed files, tests run and results, untested areas, and remaining issues.
+- Update `memory-bank/activeContext.md` after significant changes; update other memory-bank files when architecture or dependencies change.
+- Keep memory-bank notes factual and concise; distinguish decisions from proposals.

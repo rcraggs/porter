@@ -1,0 +1,40 @@
+# Generated and installed content
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.coverage
+**/htmlcov/
+**/*.egg-info/
+# Lockfiles: keep in Git, exclude from Cline context
+frontend/package-lock.json
+tools/bpm-worker/uv.lock
+# Local data, credentials and generated configurations
+backend/music_samples.db
+**/*.db
+**/*.db-wal
+**/*.db-shm
+backend/config.dev.toml
+backend/config.test.toml
+backend/config.prod.toml
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+backend/data/
+data/
+# Large handover exports and snapshots
+llm-handover-source.txt
+llm-handover-appendices.txt
+repo-snapshot.txt
+# Audio fixtures and recordings
+**/*.wav
+**/*.mp3
+**/*.m4a
+**/*.flac
+**/*.aac
+**/*.ogg
+**/*.opus

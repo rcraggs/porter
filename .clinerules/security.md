@@ -1,0 +1,12 @@
+---
+---
+- Do not modify or delete production databases, audio libraries, or user recordings without explicit permission.
+- Do not edit production configuration, credentials, or secrets without explicit permission.
+- You may edit `backend/config.example.toml` and any actual example configuration such as `config.example.yaml` if present.
+- Do not rewrite existing `backend/migrations/versions/` revisions; request permission before doing so.
+- Request permission before modifying deployment scripts, reverse-proxy configuration, or production startup behavior.
+- Keep production data outside the Git repository as documented in `installation.md`.
+- Preserve the `/api/*` proxy boundary and client-side route fallback when proposing deployment changes.
+- Never commit, push, force-push, reset destructively, or run `git clean` without explicit permission.
+- Do not automatically commit; leave changes for review.
+- Do not expose local secrets, private audio, or database contents in logs or generated artifacts.

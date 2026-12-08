@@ -1,0 +1,13 @@
+---
+globs:
+  - "backend/**/*.py"
+  - "frontend/src/**/*.{js,jsx,css}"
+  - "tools/bpm-worker/**/*.py"
+---
+- Match surrounding Python, JavaScript, JSX, and CSS conventions rather than reformatting unrelated code.
+- Use Pydantic request models and FastAPI HTTP errors at API boundaries.
+- Keep database operations within explicit SQLAlchemy sessions and transactions.
+- Preserve response shapes consumed by `frontend/src/data/` and cached by offline repositories unless the task requires a coordinated change.
+- Reuse existing components, utility functions, and hooks before adding alternatives.
+- Make focused edits and retain unrelated behavior.
+- Request approval before adding or upgrading dependencies or replacing existing patterns.
