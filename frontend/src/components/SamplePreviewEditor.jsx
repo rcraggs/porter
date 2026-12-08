@@ -42,10 +42,10 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
       container: containerRef.current,
       url: samplesRepository.audioUrl(sample),
 
-      height: 50,
-      waveColor: "#64748b",
-      progressColor: "#2563eb",
-      cursorColor: "#1e293b",
+      height: 75,
+      waveColor: "#1c7ed6",
+      progressColor: "#1666ac",
+      cursorColor: "#393b1e",
       cursorWidth: 2,
 
       normalize: true,
@@ -55,12 +55,13 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
       barMinHeight: 2,
 
       plugins: [regions],
+
     });
     waveRef.current = wave;
     wave.on("ready", () => {
       const next = effectivePreviewRange(sample);
       regionRef.current = regions.addRegion({
-        start: next[0], end: next[1], color: "rgba(15, 98, 254, 0.18)",
+        start: next[0], end: next[1], color: "#1c7fd613",
         drag: true, resize: true, minLength: 0.25,
       });
       setRange(next);
@@ -164,7 +165,7 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
         </ActionIcon>
       </Stack>
       <div ref={containerRef} style={{ border: "1px solid #a7a7a3", background: "#fff",
-        height: 58, overflow: "hidden", flex: 1, minWidth: 0 }} />
+        height: 80, overflow: "hidden", flex: 1, minWidth: 0 }} />
     </Group>
     {saveError && <Text size="xs" c="red">{saveError}</Text>}
   </Stack>;
