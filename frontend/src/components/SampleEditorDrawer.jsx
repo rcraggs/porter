@@ -43,7 +43,7 @@ const TIME_SIGNATURE_OPTIONS = [
   { value: "unknown", label: "??" },
 ];
 const BPM_VALUES = [
-  60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
+  60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200,
 ];
 
 function displayTitle(sample) {

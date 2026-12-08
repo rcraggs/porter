@@ -41,9 +41,20 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
     const wave = WaveSurfer.create({
       container: containerRef.current,
       url: samplesRepository.audioUrl(sample),
-      height: 58, waveColor: "#a7a7a3", progressColor: "#0f62fe",
-      cursorColor: "#151515", cursorWidth: 1, normalize: true,
-      barWidth: 2, barGap: 1, plugins: [regions],
+
+      height: 50,
+      waveColor: "#64748b",
+      progressColor: "#2563eb",
+      cursorColor: "#1e293b",
+      cursorWidth: 2,
+
+      normalize: true,
+      barWidth: 3,
+      barGap: 2,
+      barRadius: 2,
+      barMinHeight: 2,
+
+      plugins: [regions],
     });
     waveRef.current = wave;
     wave.on("ready", () => {

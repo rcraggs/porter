@@ -154,7 +154,7 @@ class CreateSongGroupRequest(BaseModel):
     sample_ids: list[int]
 
 
-SONG_BPM_VALUES = tuple(range(60, 161, 10))
+SONG_BPM_VALUES = tuple(range(60, 201, 10))
 SAMPLE_BPM_VALUES = SONG_BPM_VALUES
 TIME_SIGNATURE_VALUES = ("4/4", "3/4", "6/8", "2/4", "Unknown")
 
