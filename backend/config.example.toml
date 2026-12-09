@@ -43,6 +43,17 @@ shared_tag_max = 10
 pinned = 8
 unassigned = 25
 
+same_recording_session = 20
+same_recording_day = 8
+
+name_similarity_high = 25
+name_similarity_medium = 15
+name_similarity_low = 7
+
+name_similarity_high_threshold = 90
+name_similarity_medium_threshold = 75
+name_similarity_low_threshold = 60
+
 [candidate_name_matching]
 
 strip_terms = [

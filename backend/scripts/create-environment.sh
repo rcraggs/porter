@@ -1,88 +1,58 @@
 #!/usr/bin/env bash
-
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+if [[ $# -ne 2 || -z "${1:-}" || -z "${2:-}" ]]; then
+  echo "Usage: ./scripts/create-environment.sh <environment> <data-root>" >&2
+  exit 1
+fi
 ENVIRONMENT="$1"
 DATA_ROOT="$2"
-
-if [ -z "$ENVIRONMENT" ] || [ -z "$DATA_ROOT" ]; then
-    echo "Usage: ./scripts/create-environment.sh <environment> <data-root>"
-    echo "Example: ./scripts/create-environment.sh dev /Users/rc340/music-samples-data"
-    exit 1
+if [[ ! "$ENVIRONMENT" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  echo "Environment name must contain only letters, digits, underscores or hyphens" >&2
+  exit 1
 fi
-
-DATA_ROOT="$(python3 -c 'import os,sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$DATA_ROOT")"
-
+# Honour the activated virtualenv; otherwise preserve historical python3/alembic behaviour.
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+ALEMBIC_BIN="${ALEMBIC_BIN:-alembic}"
+DATA_ROOT="$("$PYTHON_BIN" -c 'import os,sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$DATA_ROOT")"
 CONFIG="$BACKEND_DIR/config.${ENVIRONMENT}.toml"
 TEMPLATE="$BACKEND_DIR/config.example.toml"
-
 ENV_DIR="$DATA_ROOT/$ENVIRONMENT"
 INBOX_DIR="$ENV_DIR/inbox"
 LIBRARY_DIR="$ENV_DIR/library"
 DATABASE="$ENV_DIR/music_samples.db"
 
-if [ ! -f "$TEMPLATE" ]; then
-    echo "Template does not exist: $TEMPLATE"
-    exit 1
-fi
+[[ -f "$TEMPLATE" ]] || { echo "Template does not exist: $TEMPLATE" >&2; exit 1; }
+[[ ! -e "$CONFIG" ]] || { echo "Environment configuration already exists: $CONFIG" >&2; exit 1; }
+[[ ! -e "$ENV_DIR" ]] || { echo "Environment data directory already exists: $ENV_DIR" >&2; exit 1; }
 
-if [ -f "$CONFIG" ]; then
-    echo "Environment configuration already exists: $CONFIG"
-    exit 1
-fi
-
-echo "Creating environment: $ENVIRONMENT"
-echo "Database: $DATABASE"
-echo "Inbox:    $INBOX_DIR"
-echo "Library:  $LIBRARY_DIR"
-
-mkdir -p "$INBOX_DIR"
-mkdir -p "$LIBRARY_DIR"
-
-cp "$TEMPLATE" "$CONFIG"
-
-python3 - "$CONFIG" "$DATABASE" "$INBOX_DIR" "$LIBRARY_DIR" <<'PY'
+mkdir -p "$INBOX_DIR" "$LIBRARY_DIR"
+# Atomic config creation; never overwrite an existing environment config.
+"$PYTHON_BIN" - "$TEMPLATE" "$CONFIG" "$DATABASE" "$INBOX_DIR" "$LIBRARY_DIR" <<'PY'
+import os
 import sys
 from pathlib import Path
 
-config_path = Path(sys.argv[1])
-database = Path(sys.argv[2])
-inbox = Path(sys.argv[3])
-library = Path(sys.argv[4])
-
-text = config_path.read_text()
-
-text = text.replace(
-    'url = "sqlite:///data/example/music_samples.db"',
-    f'url = "sqlite:///{database}"',
-)
-
-text = text.replace(
-    'inbox = "data/example/inbox"',
-    f'inbox = "{inbox}"',
-)
-
-text = text.replace(
-    'library = "data/example/library"',
-    f'library = "{library}"',
-)
-
-config_path.write_text(text)
+template, config, database, inbox, library = map(Path, sys.argv[1:])
+text = template.read_text()
+replacements = {
+    'url = "sqlite:///data/example/music_samples.db"': f'url = "sqlite:///{database}"',
+    'inbox = "data/example/inbox"': f'inbox = "{inbox}"',
+    'library = "data/example/library"': f'library = "{library}"',
+}
+for old, new in replacements.items():
+    if text.count(old) != 1:
+        raise SystemExit(f"Expected exactly one template setting: {old}")
+    text = text.replace(old, new, 1)
+# Exclusive creation protects existing files if two processes race.
+with config.open('x') as f:
+    f.write(text)
 PY
 
 cd "$BACKEND_DIR"
-
-echo
-echo "Running database migrations..."
-
-alembic -x config="$CONFIG" upgrade head
-
-echo
-echo "Environment '$ENVIRONMENT' created successfully."
-echo "Config:   $CONFIG"
-echo "Database: $DATABASE"
-echo "Inbox:    $INBOX_DIR"
-echo "Library:  $LIBRARY_DIR"
+echo "Running database migrations for $ENVIRONMENT..."
+"$ALEMBIC_BIN" -x "config=$CONFIG" upgrade head
+printf 'Environment %s created successfully.\nConfig: %s\nDatabase: %s\n' "$ENVIRONMENT" "$CONFIG" "$DATABASE"
