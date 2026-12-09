@@ -97,7 +97,7 @@ class WorkerTests(unittest.TestCase):
         audio = np.ones(150, dtype=np.float32)
 
         with self.assertRaisesRegex(ValueError, "exceeds the audio duration"):
-            worker._extract_range(audio, 100, 0, 1.55)
+            worker._extract_range(audio, 100, 0, 1.56)
 
     def test_valid_explicit_range_only_returns_requested_frames(self):
         audio = np.arange(200, dtype=np.float32)

@@ -6,6 +6,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  bpm-worker:
+    name: BPM worker tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies
+        working-directory: tools/bpm-worker
+        run: |
+          uv python install 3.12
+          uv sync --python 3.12
+          uv pip install --python .venv/bin/python pytest
+
+      - name: Run BPM worker tests
+        working-directory: tools/bpm-worker
+        run: |
+          .venv/bin/python -m pytest tests/
+          
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
