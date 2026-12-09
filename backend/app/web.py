@@ -129,6 +129,10 @@ class TagSelectionUpdate(BaseModel):
     tag_ids: list[int]
 
 
+class SongOrderUpdate(BaseModel):
+    ordered_ids: list[int]
+
+
 class SampleUpdate(BaseModel):
     title: str | None = None
     notes: str | None = None
@@ -202,6 +206,48 @@ def get_song_tags(db, song_id: int) -> list[dict]:
     return _get_tags(db, SongTag, SongTag.song_id, song_id)
 
 
+def _sample_status_names(db, sample_id: int) -> set[str]:
+    rows = db.execute(
+        select(Tag.name)
+        .join(SampleTag, SampleTag.tag_id == Tag.id)
+        .join(TagCategory, TagCategory.id == Tag.category_id)
+        .where(
+            SampleTag.sample_id == sample_id,
+            TagCategory.name == "Sample Status",
+        )
+    ).all()
+    return {row[0] for row in rows}
+
+
+def _is_active_song_sample(db, sample: Sample) -> bool:
+    return (
+        sample.song_id is not None
+        and not (_sample_status_names(db, sample.id) & {"Hidden", "Redundant"})
+    )
+
+
+def _normalize_song_order(db, song_id: int | None) -> None:
+    if song_id is None:
+        return
+    samples = db.scalars(
+        select(Sample)
+        .where(Sample.song_id == song_id)
+        .order_by(
+            Sample.song_order.asc().nulls_last(),
+            Sample.created_at.asc(),
+            Sample.id.asc(),
+        )
+    ).all()
+
+    active = [sample for sample in samples if _is_active_song_sample(db, sample)]
+    active_ids = {sample.id for sample in active}
+    for sample in samples:
+        if sample.id not in active_ids:
+            sample.song_order = None
+    for position, sample in enumerate(active, start=1):
+        sample.song_order = position
+
+
 def serialise_song(db, song: Song) -> dict:
     return {
         "id": song.id,
@@ -232,6 +278,7 @@ def serialise_sample(db, sample: Sample) -> dict:
         "triaged_at": sample.triaged_at.isoformat() if sample.triaged_at else None,
         "reviewed": sample.reviewed,
         "allocation_status": sample.allocation_status,
+        "song_order": sample.song_order,
         "duration_seconds": sample.duration_seconds,
         "loudness_lufs": sample.loudness_lufs,
         "preview_start_seconds": sample.preview_start_seconds,
@@ -368,7 +415,8 @@ def update_sample_tags(
 ) -> dict:
     tag_ids = list(dict.fromkeys(update.tag_ids))
     with SessionLocal() as db:
-        if db.get(Sample, sample_id) is None:
+        sample = db.get(Sample, sample_id)
+        if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
         _validate_tag_selection(db, category_id, tag_ids, entity_type="sample")
         _replace_tags(
@@ -379,6 +427,8 @@ def update_sample_tags(
             category_id,
             tag_ids,
         )
+        db.flush()
+        _normalize_song_order(db, sample.song_id)
         db.commit()
         return {
             "sample_id": sample_id,
@@ -903,6 +953,7 @@ def duplicate_sample(sample_id: int) -> dict:
             created_at=source.created_at,
             session_id=source.session_id,
             song_id=source.song_id,
+            song_order=None,
             allocation_status=source.allocation_status,
             duration_seconds=source.duration_seconds,
             loudness_lufs=source.loudness_lufs,
@@ -926,6 +977,36 @@ def duplicate_sample(sample_id: int) -> dict:
         for tag_id in tag_ids:
             db.add(SampleTag(sample_id=duplicate.id, tag_id=tag_id))
 
+        db.flush()
+        if source.song_id is not None and _is_active_song_sample(db, source):
+            existing = db.scalars(
+                select(Sample)
+                .where(
+                    Sample.song_id == source.song_id,
+                    Sample.id != duplicate.id,
+                )
+                .order_by(Sample.song_order.asc().nulls_last(), Sample.id.asc())
+            ).all()
+            active_existing = [
+                sample for sample in existing
+                if _is_active_song_sample(db, sample)
+            ]
+            source_index = next(
+                index
+                for index, sample in enumerate(active_existing)
+                if sample.id == source.id
+            )
+            ordered = (
+                active_existing[:source_index + 1]
+                + [duplicate]
+                + active_existing[source_index + 1:]
+            )
+            for position, sample in enumerate(ordered, start=1):
+                sample.song_order = position
+            for sample in existing:
+                if sample not in active_existing:
+                    sample.song_order = None
+            duplicate.song_order = source_index + 2
         db.commit()
         db.refresh(duplicate)
         return serialise_sample(db, duplicate)
@@ -973,6 +1054,7 @@ def delete_sample(sample_id: int) -> dict:
         )
         db.delete(sample)
         db.flush()
+        _normalize_song_order(db, sample.song_id)
 
         file_deleted = False
         if remaining_references == 0 and path.is_file():
@@ -1002,8 +1084,15 @@ def assign_sample_to_song(sample_id: int, update: SampleSongUpdate) -> dict:
             raise HTTPException(status_code=404, detail="Sample not found")
         if update.song_id is not None and db.get(Song, update.song_id) is None:
             raise HTTPException(status_code=404, detail="Song not found")
+        old_song_id = sample.song_id
         sample.song_id = update.song_id
         sample.allocation_status = None
+        if update.song_id is None:
+            sample.song_order = None
+        db.flush()
+        _normalize_song_order(db, old_song_id)
+        if update.song_id is not None:
+            _normalize_song_order(db, update.song_id)
         db.commit()
         db.refresh(sample)
         return {
@@ -1040,8 +1129,12 @@ def triage_sample_unassigned(sample_id: int) -> dict:
         sample = db.get(Sample, sample_id)
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
+        old_song_id = sample.song_id
         sample.song_id = None
         sample.allocation_status = "unallocated"
+        sample.song_order = None
+        db.flush()
+        _normalize_song_order(db, old_song_id)
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -1053,8 +1146,12 @@ def return_sample_to_inbox(sample_id: int) -> dict:
         sample = db.get(Sample, sample_id)
         if sample is None:
             raise HTTPException(status_code=404, detail="Sample not found")
+        old_song_id = sample.song_id
         sample.song_id = None
         sample.allocation_status = None
+        sample.song_order = None
+        db.flush()
+        _normalize_song_order(db, old_song_id)
         db.commit()
         db.refresh(sample)
         return serialise_sample(db, sample)
@@ -1117,6 +1214,7 @@ def delete_song(song_id: int) -> dict:
         for sample in samples:
             sample.song_id = None
             sample.allocation_status = "unallocated"
+            sample.song_order = None
 
         db.execute(delete(SongTag).where(SongTag.song_id == song_id))
         db.execute(
@@ -1129,6 +1227,49 @@ def delete_song(song_id: int) -> dict:
         return {
             "song_id": song_id,
             "samples_unallocated": len(samples),
+        }
+
+
+@api_router.post("/songs/{song_id}/reorder")
+def reorder_song_samples(song_id: int, update: SongOrderUpdate) -> dict:
+    with SessionLocal() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            raise HTTPException(status_code=404, detail="Song not found")
+
+        active = [
+            sample
+            for sample in db.scalars(
+                select(Sample)
+                .where(Sample.song_id == song_id)
+                .order_by(Sample.song_order.asc().nulls_last(), Sample.id.asc())
+            ).all()
+            if _is_active_song_sample(db, sample)
+        ]
+        active_by_id = {sample.id: sample for sample in active}
+        requested = list(dict.fromkeys(update.ordered_ids))
+        if any(sample_id not in active_by_id for sample_id in requested):
+            raise HTTPException(
+                status_code=400,
+                detail="Ordered IDs must belong to active samples in this song",
+            )
+        if len(requested) != len(active_by_id):
+            raise HTTPException(
+                status_code=400,
+                detail="All active samples must be included in the order",
+            )
+
+        for position, sample_id in enumerate(requested, start=1):
+            active_by_id[sample_id].song_order = position
+        for sample in db.scalars(
+            select(Sample).where(Sample.song_id == song_id)
+        ).all():
+            if not _is_active_song_sample(db, sample):
+                sample.song_order = None
+        db.commit()
+        return {
+            "song_id": song_id,
+            "ordered_ids": requested,
         }
 
 
@@ -1189,7 +1330,11 @@ def get_song(song_id: int) -> dict:
         samples = db.scalars(
             select(Sample)
             .where(Sample.song_id == song_id)
-            .order_by(Sample.created_at.desc(), Sample.id.desc())
+            .order_by(
+                Sample.song_order.asc().nulls_last(),
+                Sample.created_at.desc(),
+                Sample.id.desc(),
+            )
         ).all()
 
         return {
@@ -1663,6 +1808,8 @@ def create_song_from_sample(sample_id: int) -> dict:
         db.flush()
         sample.song_id = song.id
         sample.allocation_status = None
+        db.flush()
+        _normalize_song_order(db, song.id)
         db.commit()
         db.refresh(song)
         return {
@@ -1713,6 +1860,8 @@ def create_song_from_samples(request: CreateSongGroupRequest) -> dict:
         for sample in samples:
             sample.song_id = song.id
             sample.allocation_status = None
+        db.flush()
+        _normalize_song_order(db, song.id)
         db.commit()
         db.refresh(song)
         return {

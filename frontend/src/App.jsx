@@ -4,6 +4,7 @@ import { ServerStatusProvider } from "./context/ServerStatusContext";
 import { StorageStatusProvider } from "./context/StorageStatusContext";
 import SamplesPage from "./pages/SamplesPage";
 import SongPage from "./pages/SongPage";
+import SongArrangementPage from "./pages/SongArrangementPage";
 import TagsPage from "./pages/TagsPage";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
 import { AudioSyncProvider } from "./context/AudioSyncContext";
@@ -20,6 +21,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<SamplesPage />} />
               <Route path="/songs/:songId" element={<SongPage />} />
+              <Route path="/songs/:songId/arrange" element={<SongArrangementPage />} />
               <Route path="/tags" element={<TagsPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

@@ -17,7 +17,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconArrowLeft, IconPencil, IconSettings, IconArrowDown, } from "@tabler/icons-react";
+import { IconArrowLeft, IconPencil, IconSettings, IconArrowDown, IconReorder } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import SampleFilterDrawer from "../components/SampleFilterDrawer";
@@ -493,7 +493,7 @@ export default function SongPage() {
           <Button
             variant="subtle"
             leftSection={<IconArrowLeft size={18} stroke={1.8} />}
-            onClick={() => navigate(-1)}
+            onClick={() => navigate("/")}
           >
             Back
           </Button>
@@ -527,7 +527,7 @@ export default function SongPage() {
             <Button
               variant="subtle"
               leftSection={<IconArrowLeft size={18} stroke={1.8} />}
-              onClick={() => navigate(-1)}
+              onClick={() => navigate("/")}
             >
               Back
             </Button>
@@ -589,14 +589,24 @@ export default function SongPage() {
                   </ActionIcon>
                 )}
                 {serverAvailable && (
-                <ActionIcon
-                  variant="subtle"
-                  aria-label="Edit song"
-                  title="Edit song"
-                  onClick={() => setSongEditorOpened(true)}
-                >
-                  <IconPencil size={20} stroke={1.8} aria-hidden="true" />
-                </ActionIcon>
+                  <>
+                    <ActionIcon
+                      variant="subtle"
+                      aria-label="Edit song"
+                      title="Edit song"
+                      onClick={() => setSongEditorOpened(true)}
+                    >
+                      <IconPencil size={20} stroke={1.8} aria-hidden="true" />
+                    </ActionIcon>
+                    <ActionIcon
+                      variant="subtle"
+                      aria-label="Arrange song"
+                      title="Arrange"
+                      onClick={() => navigate(`/songs/${songId}/arrange`)}
+                    >
+                      <IconReorder size={20} stroke={1.8} aria-hidden="true" />
+                    </ActionIcon>
+                  </>
                 )}
               </Group>
               

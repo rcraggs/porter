@@ -42,6 +42,14 @@ export const songsRepository = {
     });
   },
 
+  reorder(songId, orderedIds, { signal } = {}) {
+    return request(`/api/songs/${songId}/reorder`, {
+      method: "POST",
+      body: { ordered_ids: orderedIds },
+      signal,
+    });
+  },
+
   delete(songId, { signal } = {}) {
     return request(`/api/songs/${songId}`, {
       method: "DELETE",

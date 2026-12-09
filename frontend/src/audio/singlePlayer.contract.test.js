@@ -14,4 +14,17 @@ describe("single player", () => {
     expect(source).not.toContain("wave.play(");
     expect(source).toContain("player.playOrToggle(sample)");
   });
+  it("uses preview boundaries in the shared player", () => {
+    const source = read("../audio/useSamplePlayer.jsx");
+    expect(source).toContain("rangeRef.current = effectivePreviewRange(sample)");
+    expect(source).toContain("audio.currentTime < start");
+  });
+  it("uses stable page and arrangement navigation", () => {
+    const songPage = read("../pages/SongPage.jsx");
+    const arrangementPage = read("../pages/SongArrangementPage.jsx");
+    expect(songPage).toContain('onClick={() => navigate("/")}');
+    expect(songPage).toContain("IconReorder");
+    expect(arrangementPage).toContain("onClick={() => navigate(`/songs/${songId}`)}");
+    expect(arrangementPage).toContain("Show Hidden / Redundant");
+  });
 });

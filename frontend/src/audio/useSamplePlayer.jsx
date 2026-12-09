@@ -112,6 +112,7 @@ export function AudioPlayerProvider({ children }) {
     if (playingSampleId === sample.id) sampleRef.current = sample;
     if (!(await ensureAudioGraph())) return false;
     updateGain(sample);
+    rangeRef.current = effectivePreviewRange(sample);
     const [start, end] = rangeRef.current;
     if (audio.paused && (audio.currentTime < start || audio.currentTime >= end)) {
       audio.currentTime = start;
@@ -231,7 +232,12 @@ export function AudioPlayerProvider({ children }) {
       onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
       onTimeUpdate={(event) => {
         const audio = event.currentTarget;
-        const [, end] = rangeRef.current;
+        const [start, end] = rangeRef.current;
+        if (start != null && audio.currentTime < start) {
+          audio.currentTime = start;
+          setCurrentTime(start);
+          return;
+        }
         setCurrentTime(audio.currentTime);
         if (end != null && audio.currentTime >= end) {
           audio.pause();

@@ -195,6 +195,7 @@ class Sample(Base):
     song_id: Mapped[int | None] = mapped_column(
         ForeignKey("songs.id"), nullable=True
     )
+    song_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     triaged_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

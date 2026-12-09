@@ -61,7 +61,7 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
     wave.on("ready", () => {
       const next = effectivePreviewRange(sample);
       regionRef.current = regions.addRegion({
-        start: next[0], end: next[1], color: "#1c7fd613",
+        start: next[0], end: next[1], color: "#921cd61d",
         drag: true, resize: true, minLength: 0.25,
       });
       setRange(next);
@@ -142,28 +142,44 @@ export default function SamplePreviewEditor({ sample, saving, onUpdate }) {
 
   if (duration <= 0) return <Text size="sm" c="dimmed">A waveform cannot be shown because this sample has no known duration.</Text>;
   return <Stack gap={4}>
-    <Group align="center" gap="xs" wrap="nowrap">
-      <Stack gap={2} justify="center">
-        <ActionIcon variant="subtle" radius="xl" disabled={!ready || saving}
-          onClick={() => player.playOrToggle(sample)}
-          aria-label={active && player.isPlaying ? "Pause" : "Play preview"}>
-          {active && player.isPlaying ? <IconPlayerPause size={18} /> : <IconPlayerPlay size={18} />}
-        </ActionIcon>
+    <Group align="center" gap="xs" wrap="nowrap" className="sample-preview-controls">
+      <div className="sample-preview-secondary-controls">
         <ActionIcon
-          variant="subtle"
+          variant="light"
+          color="blue"
           radius="xl"
+          size={44}
           disabled={!ready || saving}
           onClick={() => player.stopAtRegionStart(sample)}
           aria-label="Stop and return to preview start"
           title="Stop and return to preview start"
         >
-          <IconPlayerStop size={18} />
+          <IconPlayerStop size={22} />
         </ActionIcon>
-        <ActionIcon variant="subtle" radius="xl" disabled={!ready || saving}
+        <ActionIcon
+          variant="light"
+          color="blue"
+          radius="xl"
+          size={44}
+          disabled={!ready || saving}
           onClick={resetRange} aria-label="Reset preview range" title="Reset preview range">
-          <IconCaretLeftRight size={18} />
+          <IconCaretLeftRight size={22} />
         </ActionIcon>
-      </Stack>
+      </div>
+      <ActionIcon
+        variant="filled"
+        color="blue"
+        radius="xl"
+        size={72}
+        disabled={!ready || saving}
+        onClick={() => player.playOrToggle(sample)}
+        aria-label={active && player.isPlaying ? "Pause" : "Play preview"}
+        className="sample-preview-play"
+      >
+        {active && player.isPlaying
+          ? <IconPlayerPause size={34} />
+          : <IconPlayerPlay size={34} />}
+      </ActionIcon>
       <div ref={containerRef} style={{ border: "1px solid #a7a7a3", background: "#fff",
         height: 80, overflow: "hidden", flex: 1, minWidth: 0 }} />
     </Group>
