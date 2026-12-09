@@ -66,6 +66,10 @@ import {
   reanalyseSampleOnClose,
 } from "../utils/sampleReview";
 import { splitVisibleSongSamples } from "../utils/sampleStatus";
+import {
+  readPrependSongShorthand,
+  savePrependSongShorthand,
+} from "../utils/songShorthand";
 
 
 export const STATUS_ORDER = {
@@ -441,6 +445,9 @@ export default function SamplesPage() {
   const [savingSample, setSavingSample] = useState(false);
   const [savingSong, setSavingSong] = useState(false);
   const [controlsOpened, setControlsOpened] = useState(false);
+  const [prependSongShorthand, setPrependSongShorthand] = useState(
+    readPrependSongShorthand,
+  );
   const [showStatusEmoji, setShowStatusEmoji] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
   const [songSearch, setSongSearch] = useState("");
@@ -1094,6 +1101,7 @@ export default function SamplesPage() {
                       isPlaying={player.isPlaying}
                       showStatusEmoji={showStatusEmoji}
                       showStatusBackground={showStatusBackground}
+                      prependSongShorthand={prependSongShorthand}
                       renderSample={(sample, card) => (
                         <DraggableSample
                           key={sample.id}
@@ -1196,6 +1204,16 @@ export default function SamplesPage() {
               onChange={(event) =>
                 player.setNormalisationEnabled(event.currentTarget.checked)
               }
+            />
+            <Switch
+              label="Prepend song shorthand"
+              description="Prefix assigned sample titles with the song shorthand."
+              checked={prependSongShorthand}
+              onChange={(event) => {
+                const enabled = event.currentTarget.checked;
+                setPrependSongShorthand(enabled);
+                savePrependSongShorthand(enabled);
+              }}
             />
             <Switch
               label="Show status icons"

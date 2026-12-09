@@ -45,6 +45,7 @@ class Song(Base):
     status: Mapped[str | None] = mapped_column(String, nullable=True)
     samples: Mapped[list["Sample"]] = relationship(back_populates="song")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    shorthand_name: Mapped[str | None] = mapped_column(String, nullable=True)
     bpm: Mapped[float | None] = mapped_column(Float, nullable=True)
     time_signature: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

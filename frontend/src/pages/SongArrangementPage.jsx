@@ -39,7 +39,7 @@ function sampleStatusIsRedundant(sample) {
   return sampleStatus(sample) === "Redundant";
 }
 
-function ArrangementSample({
+export function ArrangementSample({
   sample,
   categories,
   saving,
@@ -103,6 +103,22 @@ function ArrangementSample({
               setTitle(event.currentTarget.value);
               setDirty(true);
             }}
+            rightSection={title ? (
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="sm"
+                aria-label={`Clear title for ${displayTitle(sample)}`}
+                title="Clear title"
+                disabled={saving}
+                onClick={() => {
+                  setTitle("");
+                  setDirty(true);
+                }}
+              >
+                <IconX size={16} aria-hidden="true" />
+              </ActionIcon>
+            ) : undefined}
             style={{ flex: 1, minWidth: 0 }}
           />
           <Group gap={4} wrap="nowrap">
@@ -207,6 +223,7 @@ export default function SongArrangementPage() {
   const [tagCategories, setTagCategories] = useState([]);
   const [songTitle, setSongTitle] = useState("");
   const [songNotes, setSongNotes] = useState("");
+  const [songShorthand, setSongShorthand] = useState("");
   const [savingSong, setSavingSong] = useState(false);
   const [savingSampleId, setSavingSampleId] = useState(null);
   const [showHiddenAndRedundant, setShowHiddenAndRedundant] = useState(false);
@@ -232,6 +249,12 @@ export default function SongArrangementPage() {
         setSong(data.song);
         setSongTitle(data.song.title);
         setSongNotes(data.song.notes ?? "");
+        setSongShorthand(
+          data.song.shorthand_name
+            ?? data.song.short_name
+            ?? data.song.shorthand
+            ?? "",
+        );
         setSamples(data.samples);
         setTagCategories(data.tagCategories);
       } catch (loadError) {
@@ -250,6 +273,9 @@ export default function SongArrangementPage() {
     if (!song) return;
     setSongTitle(song.title);
     setSongNotes(song.notes ?? "");
+    setSongShorthand(
+      song.shorthand_name ?? song.short_name ?? song.shorthand ?? "",
+    );
   }, [song?.id]);
 
   const arrangementCategories = useMemo(
@@ -295,7 +321,10 @@ export default function SongArrangementPage() {
   const arrangedSamples = [...displayedActive, ...hiddenAndRedundant];
   const songDirty =
     songTitle !== (song?.title ?? "")
-    || songNotes !== (song?.notes ?? "");
+    || songNotes !== (song?.notes ?? "")
+    || songShorthand !== (
+      song?.shorthand_name ?? song?.short_name ?? song?.shorthand ?? ""
+    );
 
   const hiddenCount = samples.filter(
     (sample) => sampleStatus(sample) === "Hidden",
@@ -311,10 +340,17 @@ export default function SongArrangementPage() {
       const updated = await songsRepository.update(song.id, {
         title: songTitle.trim(),
         notes: songNotes.trim() || null,
+        shorthand_name: songShorthand.trim() || null,
       });
       setSong(updated);
       setSongTitle(updated.title);
       setSongNotes(updated.notes ?? "");
+      setSongShorthand(
+        updated.shorthand_name
+          ?? updated.short_name
+          ?? updated.shorthand
+          ?? "",
+      );
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -325,6 +361,9 @@ export default function SongArrangementPage() {
   function discardSong() {
     setSongTitle(song.title);
     setSongNotes(song.notes ?? "");
+    setSongShorthand(
+      song.shorthand_name ?? song.short_name ?? song.shorthand ?? "",
+    );
   }
 
   async function updateSample(sampleId, changes) {
@@ -451,6 +490,16 @@ export default function SongArrangementPage() {
               value={songTitle}
               disabled={savingSong}
               onChange={(event) => setSongTitle(event.currentTarget.value)}
+            />
+            <TextInput
+              label="Shorthand"
+              value={songShorthand}
+              maxLength={10}
+              placeholder="e.g. CHR"
+              disabled={savingSong}
+              onChange={(event) =>
+                setSongShorthand(event.currentTarget.value)
+              }
             />
             <Textarea
               label="Notes"

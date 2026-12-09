@@ -20,6 +20,10 @@ import StatusIndicator, { getStatusBackground } from "./StatusIndicator";
 import TagSummary from "./TagSummary";
 import { beatConfidenceColor } from "../utils/confidenceColor";
 import { isSampleReviewed } from "../utils/sampleReview";
+import {
+  displaySampleTitle,
+  splitSampleTitle,
+} from "../utils/songShorthand";
 
 
 function formatDuration(seconds) {
@@ -48,8 +52,16 @@ export default function SampleCard({
   onRejectMatch = null,
   addingToSong = false,
   audioAvailable = true,
+  prependSongShorthand = false,
 }) {
-  const displayTitle = sample.title?.trim() || sample.filename;
+  const displayTitle = displaySampleTitle(
+    sample,
+    prependSongShorthand,
+  );
+  const titleParts = splitSampleTitle(
+    sample,
+    prependSongShorthand,
+  );
 
   
   const sampleStatus = (sample.tags ?? []).find(
@@ -179,7 +191,14 @@ export default function SampleCard({
                 title={displayTitle}
                 style={{ flex: 1, minWidth: 0 }}
               >
-                {displayTitle}
+                {titleParts.shorthand ? (
+                  <>
+                    <Box component="span" style={{ color: "var(--app-accent-strong)", fontWeight: 700 }}>
+                      {titleParts.shorthand}:{" "}
+                    </Box>
+                    {titleParts.title}
+                  </>
+                ) : displayTitle}
               </Text>
 
               {!isSampleReviewed(sample) && (

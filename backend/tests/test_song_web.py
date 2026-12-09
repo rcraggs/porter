@@ -71,6 +71,22 @@ def test_update_song_title_notes_and_bpm(client, song_data):
     assert body["tags"] == []
 
 
+def test_update_and_clear_song_shorthand_name(client, song_data):
+    response = client.patch(
+        f"/api/songs/{song_data['song_id']}",
+        json={"shorthand_name": "  CHR  "},
+    )
+    assert response.status_code == 200
+    assert response.json()["shorthand_name"] == "CHR"
+
+    response = client.patch(
+        f"/api/songs/{song_data['song_id']}",
+        json={"short_name": None},
+    )
+    assert response.status_code == 200
+    assert response.json()["shorthand_name"] is None
+
+
 def test_song_update_can_clear_notes_and_bpm(client, song_data):
     client.patch(
         f"/api/songs/{song_data['song_id']}",

@@ -54,6 +54,26 @@ function renderInformation(
 }
 
 describe("SampleInformation", () => {
+  it("clears the sample title from inside the title text field", async () => {
+    const user = userEvent.setup();
+    const view = renderInformation();
+
+    await user.click(
+      within(view.container).getByRole("button", {
+        name: "Edit sample information",
+      }),
+    );
+    await user.click(
+      within(view.container).getByRole("button", {
+        name: "Clear sample title",
+      }),
+    );
+
+    expect(
+      within(view.container).getByRole("textbox", { name: "Title" }).value,
+    ).toBe("");
+  });
+
   it("opens in view mode and hides empty notes", () => {
     const view = renderInformation(vi.fn(), vi.fn(), {
       ...sample,

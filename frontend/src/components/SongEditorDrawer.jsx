@@ -40,6 +40,7 @@ export default function SongEditorDrawer({
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
+  const [shorthandName, setShorthandName] = useState("");
   const [bpm, setBpm] = useState("");
   const [timeSignature, setTimeSignature] = useState("Unknown");
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
@@ -48,6 +49,9 @@ export default function SongEditorDrawer({
     setEditingTitle(false);
     setTitle(song?.title ?? "");
     setNotes(song?.notes ?? "");
+    setShorthandName(
+      song?.shorthand_name ?? song?.short_name ?? song?.shorthand ?? "",
+    );
     setBpm(song?.bpm != null ? String(Math.round(song.bpm / 10) * 10) : "");
     setTimeSignature(song?.time_signature ?? "Unknown");
     setDeleteConfirmationOpen(false);
@@ -65,6 +69,17 @@ export default function SongEditorDrawer({
   async function saveNotes() {
     const value = notes.trim();
     if (value !== (song.notes ?? "")) await onUpdate(song.id, { notes: value || null });
+  }
+
+  async function saveShorthandName() {
+    const value = shorthandName.trim();
+    const current = song.shorthand_name
+      ?? song.short_name
+      ?? song.shorthand
+      ?? "";
+    if (value !== current) {
+      await onUpdate(song.id, { shorthand_name: value || null });
+    }
   }
 
   const created = song.created_at
@@ -114,6 +129,15 @@ export default function SongEditorDrawer({
       <Stack gap="lg">
         <Text size="sm" c="dimmed">Created {created}</Text>
         <Box className="song-editor-metadata-grid">
+          <TextInput
+            label="Shorthand"
+            value={shorthandName}
+            maxLength={10}
+            placeholder="e.g. CHR"
+            disabled={saving}
+            onChange={(event) => setShorthandName(event.currentTarget.value)}
+            onBlur={saveShorthandName}
+          />
           <Select
             label="BPM"
             placeholder="No BPM"

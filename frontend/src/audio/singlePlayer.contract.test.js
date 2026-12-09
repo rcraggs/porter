@@ -27,4 +27,9 @@ describe("single player", () => {
     expect(arrangementPage).toContain("onClick={() => navigate(`/songs/${songId}`)}");
     expect(arrangementPage).toContain("Show Hidden / Redundant");
   });
+  it("refreshes nested sample song snapshots after song edits", () => {
+    const songPage = read("../pages/SongPage.jsx");
+    expect(songPage).toContain("setSamples((current) => current.map((sample)");
+    expect(songPage).toContain("...updatedSong");
+  });
 });

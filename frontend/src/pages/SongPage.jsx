@@ -36,6 +36,10 @@ import TagSummary from "../components/TagSummary";
 import { samplesNeedSongMetadata } from "../utils/songMetadata";
 import { reanalyseSampleOnClose } from "../utils/sampleReview";
 import { splitVisibleSongSamples } from "../utils/sampleStatus";
+import {
+  readPrependSongShorthand,
+  savePrependSongShorthand,
+} from "../utils/songShorthand";
 
 
 function songStatus(song) {
@@ -77,6 +81,9 @@ export default function SongPage() {
   const [addingSampleIds, setAddingSampleIds] = useState(() => new Set());
   const [showStatusIcons, setShowStatusIcons] = useState(true);
   const [showStatusBackground, setShowStatusBackground] = useState(true);
+  const [prependSongShorthand, setPrependSongShorthand] = useState(
+    readPrependSongShorthand,
+  );
 
   useEffect(() => {
     if (!serverAvailable) {
@@ -377,6 +384,39 @@ export default function SongPage() {
     try {
       const updatedSong = await songsRepository.update(songIdToUpdate, changes);
       setSong(updatedSong);
+      setSamples((current) => current.map((sample) =>
+        sample.song?.id === updatedSong.id
+          ? {
+              ...sample,
+              song: {
+                ...sample.song,
+                ...updatedSong,
+              },
+            }
+          : sample
+      ));
+      setPossibleMatchSamples((current) => current.map((sample) =>
+        sample.song?.id === updatedSong.id
+          ? {
+              ...sample,
+              song: {
+                ...sample.song,
+                ...updatedSong,
+              },
+            }
+          : sample
+      ));
+      setCandidateSamples((current) => current.map((sample) =>
+        sample.song?.id === updatedSong.id
+          ? {
+              ...sample,
+              song: {
+                ...sample.song,
+                ...updatedSong,
+              },
+            }
+          : sample
+      ));
       return updatedSong;
     } catch (err) {
       setError(err.message);
@@ -657,6 +697,7 @@ export default function SongPage() {
               isPlaying={player.isPlaying}
               showStatusEmoji={showStatusIcons}
               showStatusBackground={showStatusBackground}
+              prependSongShorthand={prependSongShorthand}
               emptyMessage={
                 filterSongSamples && activeFilterCount > 0
                   ? "No samples in this song match the current filters."
@@ -681,6 +722,7 @@ export default function SongPage() {
                       isPlaying={player.isPlaying}
                       showStatusEmoji={showStatusIcons}
                       showStatusBackground={showStatusBackground}
+                      prependSongShorthand={prependSongShorthand}
                     />
                   </Accordion.Panel>
                 </Accordion.Item>
@@ -855,6 +897,16 @@ export default function SongPage() {
               onChange={(event) =>
                 player.setNormalisationEnabled(event.currentTarget.checked)
               }
+            />
+            <Switch
+              label="Prepend song shorthand"
+              description="Prefix assigned sample titles with the song shorthand."
+              checked={prependSongShorthand}
+              onChange={(event) => {
+                const enabled = event.currentTarget.checked;
+                setPrependSongShorthand(enabled);
+                savePrependSongShorthand(enabled);
+              }}
             />
 
             <Switch

@@ -173,6 +173,9 @@ def working_bpm(value: float | None) -> int | None:
 class SongUpdate(BaseModel):
     title: str | None = None
     notes: str | None = None
+    shorthand_name: str | None = None
+    short_name: str | None = None
+    shorthand: str | None = None
     bpm: float | None = None
     time_signature: str | None = None
     status: str | None = None
@@ -254,6 +257,9 @@ def serialise_song(db, song: Song) -> dict:
         "title": song.title,
         "status": song.status,
         "notes": song.notes,
+        "shorthand_name": song.shorthand_name,
+        "short_name": song.shorthand_name,
+        "shorthand": song.shorthand_name,
         "bpm": song.bpm,
         "time_signature": song.time_signature,
         "created_at": song.created_at.isoformat() if song.created_at else None,
@@ -1174,6 +1180,21 @@ def update_song(song_id: int, update: SongUpdate) -> dict:
             song.title = title
         if "notes" in fields_set:
             song.notes = update.notes.strip() if update.notes else None
+        shorthand_fields = {
+            "shorthand_name",
+            "short_name",
+            "shorthand",
+        } & fields_set
+        if shorthand_fields:
+            field_name = next(iter(shorthand_fields))
+            value = getattr(update, field_name)
+            shorthand = value.strip() if value else None
+            if shorthand is not None and len(shorthand) > 10:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Song shorthand must be 10 characters or fewer",
+                )
+            song.shorthand_name = shorthand
         if "bpm" in fields_set:
             if (
                 update.bpm is not None

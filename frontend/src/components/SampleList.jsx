@@ -15,6 +15,7 @@ export default function SampleList({
   onRejectMatch = null,
   addingSampleIds = null,
   renderSample = null,
+  prependSongShorthand = false,
   emptyMessage = "No samples to show.",
 }) {
   if (samples.length === 0) {
@@ -42,6 +43,7 @@ export default function SampleList({
             onAddToSong={onAddToSong}
             onRejectMatch={onRejectMatch}
             addingToSong={addingSampleIds?.has(sample.id) ?? false}
+            prependSongShorthand={prependSongShorthand}
           />
         );
         return renderSample ? renderSample(sample, card) : card;

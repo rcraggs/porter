@@ -310,6 +310,24 @@ export function SampleInformation({
                     title: value,
                   }));
                 }}
+                rightSection={draft.title ? (
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="sm"
+                    aria-label="Clear sample title"
+                    title="Clear title"
+                    disabled={saving}
+                    onClick={() => {
+                      setDraft((current) => ({
+                        ...current,
+                        title: "",
+                      }));
+                    }}
+                  >
+                    <IconX size={16} aria-hidden="true" />
+                  </ActionIcon>
+                ) : undefined}
                 style={{ flex: 1, minWidth: 0 }}
               />
               <ActionIcon
